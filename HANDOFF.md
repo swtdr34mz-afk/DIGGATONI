@@ -5,7 +5,7 @@
 - WICHTIG für die anderen Maschinen: Die CCs der Aufnahme sind Rohwerte (HARM und OFFSET: Mitte 63, nicht 64; Ratios: Listenplatz, geklemmt). `tools/dn2/export.py` rechnet das jetzt richtig.
 - Anschlag und Lautstärke aller vier Maschinen nach der Aufnahme eingestellt.
 - Akkorde kratzten: Ausgangsschutz (Limiter) schaut jetzt 1,5 ms voraus (Latenz gemeldet), 6 dB mehr Luft. SEQ-Ansicht: Vierergruppen farbig/grau.
-- Offen: FM DRUM, SWARMER, WAVETONE auf dieselbe Weise, einzeln, erst nach Freigabe. PR #2 bleibt `test` + `hold`.
+- Offen: FM DRUM, SWARMER, WAVETONE auf dieselbe Weise, einzeln, erst nach Freigabe. Release freigegeben am 21.12.2026 (1.1).
 
 
 ## Stand (21.12.2026, morgens)
