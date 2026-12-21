@@ -413,6 +413,17 @@ int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
         }
         return vi;
     }
+    if (vi < 0 && !mono) {   /* a POLY track at its sixteen: its own oldest note goes */
+        int n = 0, oldest = -1;
+        for (int i = 0; i < NVOICE; ++i)
+            if (voice[i].v.active() && voice[i].track == track) {
+                ++n;
+                if (oldest < 0 || voice[i].order < voice[oldest].order)
+                    oldest = i;
+            }
+        if (n >= NVOICE_TRACK)
+            vi = oldest;
+    }
     if (vi < 0) {
         for (int i = 0; i < NVOICE && vi < 0; ++i)
             if (!voice[i].v.active())

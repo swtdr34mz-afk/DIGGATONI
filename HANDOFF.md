@@ -20,7 +20,7 @@
 ## Stand (21.12.2026, Gerüst)
 - Branch `engine`, Entwurfs-PR (geht nicht raus, solange Entwurf): Plugin-Hülle steht und baut.
   - `dsp/Params.*`: 16 Spuren x NTP (SYN 32, Voice-Knöpfe in VoiceParam-Reihenfolge, Sends, 3 LFOs, MACH/FMACH/POLY/Trig-Defaults/PORT) + Globals (Delay, Reverb, Chorus, Kompressor, Overdrive, Swing, Tempo, Accent, Volume).
-  - `dsp/Engine.*`: Stimmen-Pool 16 (MONO/POLY, Portamento-Glide), Sequencer aus HERZRASEN (Bedingungen, Locks, trigless Locks, Retrigs, Micro, Slides, Swing, Speed), 16 Patterns, Pattern-Text, LFOs (FREE/TRIG/HOLD/ONE/HALF, Fade), Chorus -> Delay -> Reverb, Kompressor, Master-OD, Gehörschutz (-3 dBFS, DC, NaN).
+  - `dsp/Engine.*`: Stimmen-Pool 64, POLY-Spur bis 16 (MONO/POLY, Portamento-Glide), Sequencer aus HERZRASEN (Bedingungen, Locks, trigless Locks, Retrigs, Micro, Slides, Swing, Speed), 16 Patterns, Pattern-Text, LFOs (FREE/TRIG/HOLD/ONE/HALF, Fade), Chorus -> Delay -> Reverb, Kompressor, Master-OD, Gehörschutz (-3 dBFS, DC, NaN).
   - `src/`: Processor (Host-Parameter mit Anzeigetext, MIDI-Kanal n = Spur n, Host-Transport oder eigenes PLAY, State mit Patterns, Maschinenwechsel setzt SYN auf INIT) + vorläufige Testseite (PLAY, Spuren, 16 Steps, Maschine).
   - Tests: `tests/engine_tests.cpp` (38 Checks), `tools/render_demo.cpp` (16 Takte Groove), `tools/render_voice.cpp`.
   - Lokal bauen: JUCE 8.0.15 nach /tmp/juce, `cmake -S . -B build -G Ninja -DDG_JUCE_DIR=/tmp/juce -DDG_LOCAL_TEST=ON` (braucht libxrandr/xinerama/xcursor/asound-dev).

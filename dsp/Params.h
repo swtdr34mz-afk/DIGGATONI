@@ -13,7 +13,8 @@
 namespace td
 {
 constexpr int NTR = 16;       /* tracks */
-constexpr int NVOICE = 16;    /* voices, shared by the tracks */
+constexpr int NVOICE = 64;    /* voices, shared by the tracks */
+constexpr int NVOICE_TRACK = 16;   /* the most a POLY track plays at once */
 
 enum TrackParam {
     TP_SYN0 = 0,                          /* the SYN pages: 32 knobs, what they do depends on the machine */

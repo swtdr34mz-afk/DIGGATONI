@@ -2,8 +2,8 @@
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 /* DIGGATONI's engine, without JUCE.
  *
- * The sound: sixteen voices shared by sixteen tracks (a MONO track keeps one, a POLY track takes a free one or the
- * oldest). Each voice plays its track's machine through its filter, amp and FX page (dsp/Voice.h); the dry sound and
+ * The sound: 64 voices shared by sixteen tracks (a MONO track keeps one, a POLY track up to sixteen; past that the
+ * oldest note goes). Each voice plays its track's machine through its filter, amp and FX page (dsp/Voice.h); the dry sound and
  * the sends go to the delay, the reverb and the chorus; the mix through the compressor and the master overdrive, then
  * the ear guard (no NaN, no DC, a peak limit at -3 dBFS).
  *

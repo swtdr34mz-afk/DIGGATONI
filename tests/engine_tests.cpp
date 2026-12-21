@@ -103,6 +103,24 @@ int main()
         for (int v = 0; v < NVOICE; ++v)
             n += r.e->voiceTrack(v) == 0;
         check(n == 1, "MONO: two notes, one voice", n);
+        /* a POLY track plays sixteen at most; all tracks together 64 */
+        for (int i = 0; i < 20; ++i)
+            r.e->noteOn(6, 40 + i, 0.5f);
+        r.run(0.02f);
+        n = 0;
+        for (int v = 0; v < NVOICE; ++v)
+            n += r.e->voiceTrack(v) == 6;
+        check(n == NVOICE_TRACK, "POLY: 20 notes, 16 voices on the track", n);
+        for (int t = 0; t < NTR; ++t) {
+            r.e->setParam(pidx(t, TP_POLY), 1.0f);
+            for (int i = 0; i < 8; ++i)
+                r.e->noteOn(t, 50 + i, 0.4f);
+        }
+        r.run(0.02f);
+        n = 0;
+        for (int v = 0; v < NVOICE; ++v)
+            n += r.e->voiceTrack(v) >= 0;
+        check(n == NVOICE, "128 notes on all tracks: 64 voices play", n);
         /* more notes than voices: the oldest goes, nothing breaks */
         for (int i = 0; i < 40; ++i)
             r.e->noteOn(5, 40 + i, 0.5f);
