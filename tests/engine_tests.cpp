@@ -62,6 +62,17 @@ int main()
         }
         check(ok, "parameters: ids unique, defaults 0..1, every one has a text");
         check(numParams() == NTR * NTP + NGLOBAL, "parameters: all of them", numParams());
+        /* a fresh plugin starts with the DN2's init amp and filter on every track (not only after INIT PATCH) */
+        {
+            bool amp = true;
+            for (int t = 0; t < NTR; ++t) {
+                auto d = [&](int vp) { return params()[t * NTP + TP_V0 + vp].def; };
+                amp = amp && d(VP_A_MODE) == 1.0f && std::fabs(d(VP_A_ATK) - 8.0f / 127.0f) < 1e-6f && d(VP_A_HLD) == 1.0f
+                      && std::fabs(d(VP_A_DEC) - 32.0f / 127.0f) < 1e-6f && d(VP_A_SUS) == 1.0f
+                      && std::fabs(d(VP_A_REL) - 24.0f / 127.0f) < 1e-6f && d(VP_F_FRQ) == 1.0f;
+            }
+            check(amp, "defaults: every track starts with the init amp (ADSR, ATK 8, DEC 32, SUS full, REL 24) and the filter open");
+        }
         /* the ratio lists exactly as the DN2 firmware holds them */
         check(NRATIO_C == 19 && RATIO_C[3] == 1.0f && RATIO_C[18] == 16.0f, "ratio C: 19 steps, 0.25..16", NRATIO_C);
         check(NRATIO_AB == 36 && RATIO_AB[8] == 2.25f && RATIO_AB[20] == 5.5f && RATIO_AB[30] == 11.0f && RATIO_AB[35] == 16.0f,
