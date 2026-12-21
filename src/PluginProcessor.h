@@ -58,6 +58,9 @@ public:
     std::atomic<int> uiView{0};
     juce::String presetName[td::NTR];   /* (the GUI's: each track's sound's name) */    /* the view the window last showed: 0 PANEL, 1 SOUND, 2 SEQ */
 
+    /* a sound loaded with its own SYN knobs: its machine is not new (its knobs stay as loaded) */
+    void keepSyn(int t) { lastMach[t] = td::choiceIndex(ps[(size_t)td::pidx(t, td::TP_MACH)]->get(), td::NMACH); }
+
 private:
     std::unique_ptr<td::Engine> eng = std::make_unique<td::Engine>();
     std::vector<juce::AudioParameterFloat *> ps;

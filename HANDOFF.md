@@ -109,3 +109,10 @@ Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE 
 - Homepage: PR #244 on swtdr34mz-afk.github.io (branch diggatoni: card with the RIFT credit, manual, manuals index) - merge only once the 1.0 release has all platform files.
 - Release: PR #1 ready + label mac; CHANGES has the [major] note (-> 1.0).
 - Open after 1.0: SWARMER calibration, FM TONE algos 2-8 + HARM, FM DRUM A RATIO/END/FOLD, RIFT levels from a RIFT recording, host tempo for SILT LOOP / LIGATURE TICK, JUNCTION knob names, CHORUS (RIFT FX track), ARP in the SOUND view.
+
+### Check before 1.0 (21.12.2026, after HERZRASEN's bug list)
+- HERZRASEN's fixes checked here: amp decay/hold (DN2: HOLD only in AHD - right), counted gestures (knob wheel now gestureTouch), click on a key's edge (hitTest already), mutes saved (now with the track selected), save dialog closes, LFO destination text (unnamed SYN slots now "SYN2C"), static MSVC runtime, JUCE 8.0.15.
+- Every printed FUNC function now does what is printed (KB Setup, Bank, Song Edit on FUNC+SONG, Perform key = the sound list / FUNC: save, Save Proj, Unison = VOICE, Quantize, Machine, Setup = filter machine, Sequencer = length/speed, Send FX, Mixer = compressor page, Save/Reload on YES/NO, Trig Mode on FUNC+up/down, uTime on FUNC+left/right).
+- Dead-knob scan (/tmp/deadknobs.cpp: every SYN/FLTR/AMP/FX knob moved, every machine): only context-dependent ones (noise knobs at NOISE LEV 0, osc 2 at LEV 2 0, B knobs at B MOD 0, routings with their effect off).
+- RIFT against Kenny's repo (071ec70): page layouts = machines.PAGES (names shortened to 4-5 letters), defaults = machines.DEFAULTS (FASCIA's init fixed to the vibraphone), menu order = RIFT's MACHINE SEL (FASCIA ORGAN SILT LIGATURE CONTOUR SPALL STRATA, JUNCTION in its own section). DIGIDRUM is gone in RIFT (JUNCTION took its slot), PLATEAU/CONTACT pulled, CHORUS (FX) and the sample machines not here.
+- Sounds: loading one keeps its SYN knobs (keepSyn: the machine-change reset no longer overwrites them).

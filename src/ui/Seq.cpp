@@ -136,7 +136,7 @@ void Seq::mouseDown(const juce::MouseEvent &ev)
     auto &e = proc.engine();
     switch (drag.what) {
     case H_PAGE: page = drag.a; break;
-    case H_PAT: e.patIndex.store(drag.a); break;
+    case H_PAT: e.chainLen.store(0), e.queuePattern(drag.a); break;   /* (playing: at the end of the pattern) */
     case H_MUTE: e.muteMask.fetch_xor(1u << drag.a); break;
     case H_NAME:
         proc.selTrack.store(drag.a);

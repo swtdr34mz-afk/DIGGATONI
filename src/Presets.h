@@ -59,6 +59,7 @@ inline void apply(DgProcessor &p, int t, const std::function<float(int tp, float
             def = SYN_DEF[m][tp];   /* (the SYN knobs: the machine's INIT, not track 1's default machine) */
         set(tp, value(tp, def));
     }
+    p.keepSyn(t);   /* (else the machine change would put the SYN knobs back to its INIT) */
 }
 
 inline bool applyXml(DgProcessor &p, int t, const juce::XmlElement &x)
