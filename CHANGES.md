@@ -1,4 +1,6 @@
 ## Unreleased
+
+## 1.1
 - FM TONE rebuilt from the ground up: algorithms, ratios, HARM, detune, feedback, envelopes, delays and key tracking follow the Digitone II's own curves, checked knob by knob. INIT is now the original's bare sine.
 - Loud chords no longer crackle: more headroom and a smooth output guard.
 - Velocity has the original's range on every machine, and the four stock machines sit at the original's levels against each other.
