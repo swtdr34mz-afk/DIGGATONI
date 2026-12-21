@@ -136,7 +136,8 @@ DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p),
     dgp::folder().getChildFile(".here").replaceWithText("1");
     if (welcome::pending("DIGGATONI") && std::getenv("DG_NOWELCOME") == nullptr) {
         auto *c = new welcome::Card({"DIGGATONI", "DIGGATONI", {"SIGNATURE POLY", "SIGNATURE PAD", "SIGNATURE BASS"}, juce::Colour(0xff3fdacf)});
-        c->onClose = [this] { welcome::seen("DIGGATONI"); juce::MessageManager::callAsync([sp = juce::Component::SafePointer<DgEditor>(this)] { if (sp) sp->welcomeCard.reset(); }); };
+        juce::Component::SafePointer<DgEditor> self(this);   /* (MSVC: not built inside the lambda) */
+        c->onClose = [self] { welcome::seen("DIGGATONI"); juce::MessageManager::callAsync([self] { if (self) self->welcomeCard.reset(); }); };
         welcomeCard.reset(c);
         addAndMakeVisible(c);
     }
