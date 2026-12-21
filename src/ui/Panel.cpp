@@ -29,7 +29,7 @@ namespace
 {
 /* the colours: the print (white, the second functions in a warm sand), ONE glow for everything lit: tomato orange */
 const juce::Colour PRINT_W(0xffece8e2), MINT(0xffe8c8a0), GLOW(0xffff6a2c), GLOW_HOT(0xffffb487);
-const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xffd6ee3a), CYAN = GLOW;
+const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xfff7e21e), CYAN = GLOW;
 /* the lights in the colours of the hardware manual's cover art: pink, teal, lime, ochre, violet, orange. Each light
  * has its own place in the spectrum; now and then they glitch: for a few frames every light jumps to a random one of
  * the six, then all of them move one colour on (glitch::tick, from the panel's timer; UI thread only) */
@@ -1078,15 +1078,16 @@ struct Panel::Display : juce::Component
             ig.fillAll(juce::Colour(0xff05070b));
             const float cw = (float)W / (float)PW, ch = (float)Hh / (float)PH;
             /* the glow: each lit pixel a soft halo, then the pixel itself with a hairline gap */
-            ig.setColour(OLED.withAlpha(0.10f));
+            /* (an OLED: solid, sharp pixels with no grid between them, only a faint bloom around the lit ones) */
+            ig.setColour(OLED.withAlpha(0.06f));
             for (int y = 0; y < PH; ++y)
                 for (int x = 0; x < PW; ++x)
-                    if (px[y][x]) ig.fillRect(((float)x - 0.6f) * cw, ((float)y - 0.6f) * ch, cw * 2.2f, ch * 2.2f);
+                    if (px[y][x]) ig.fillRect(((float)x - 0.5f) * cw, ((float)y - 0.5f) * ch, cw * 2.0f, ch * 2.0f);
             for (int y = 0; y < PH; ++y)
                 for (int x = 0; x < PW; ++x)
                     if (px[y][x]) {
                         ig.setColour(OLED.withAlpha((float)px[y][x] / 255.0f));
-                        ig.fillRect((float)x * cw + 0.12f * cw, (float)y * ch + 0.12f * ch, cw * 0.86f, ch * 0.86f);
+                        ig.fillRect(std::floor((float)x * cw), std::floor((float)y * ch), std::ceil(cw + 0.5f), std::ceil(ch + 0.5f));
                     }
         }
         g.drawImage(lit, b);
