@@ -1,4 +1,4 @@
-# Builds TONIDUFERZ for Windows (VST3), the Mac (VST3, AU, Standalone; Apple Silicon and Intel) and Linux
+# Builds DIGGATONI for Windows (VST3), the Mac (VST3, AU, Standalone; Apple Silicon and Intel) and Linux
 # (VST3, LV2, Standalone) on every push, checks it with pluginval and runs the engine's tests. The zips are under the
 # run's "Artifacts"; a tag v* (or a release published on GitHub) also puts them in its release.
 name: build
@@ -30,8 +30,8 @@ env:
   LINUX_DEPS: >-
     libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev
     libxcomposite-dev libxrender-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
-  PRODUCT: TONIDUFERZ
-  ZIP: TONIDUFERZ
+  PRODUCT: DIGGATONI
+  ZIP: DIGGATONI
 
 jobs:
   # what to build: the Mac on a release, a manual run or a PR labelled 'mac'; its runner chosen at run time (the fallback)
@@ -68,11 +68,11 @@ jobs:
       - name: run
         run: build-tests/engine_tests
       - name: demo
-        run: build-tests/render_demo TONIDUFERZ-demo.wav
+        run: build-tests/render_demo DIGGATONI-demo.wav
       - uses: actions/upload-artifact@v4
         with:
-          name: TONIDUFERZ-demo
-          path: TONIDUFERZ-demo.wav
+          name: DIGGATONI-demo
+          path: DIGGATONI-demo.wav
 
   build:
     needs: plan
@@ -124,7 +124,7 @@ jobs:
         run: |
           Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          $p = Start-Process -FilePath pluginval/pluginval.exe -ArgumentList '--strictness-level','8','--timeout-ms','600000','--output-dir','pluginval-log','--validate','"build/Toniduferz_artefacts/Release/VST3/TONIDUFERZ.vst3"' -Wait -PassThru -NoNewWindow
+          $p = Start-Process -FilePath pluginval/pluginval.exe -ArgumentList '--strictness-level','8','--timeout-ms','600000','--output-dir','pluginval-log','--validate','"build/Diggatoni_artefacts/Release/VST3/DIGGATONI.vst3"' -Wait -PassThru -NoNewWindow
           Get-ChildItem pluginval-log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-Object -Last 60 }
           if ($p.ExitCode -ne 0) { throw "pluginval failed ($($p.ExitCode))" }
 
@@ -140,7 +140,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $a = "build/Toniduferz_artefacts/Release"
+          $a = "build/Diggatoni_artefacts/Release"
           $o = "$($env:ZIP)-Windows"
           New-Item -ItemType Directory -Force $o | Out-Null
           Copy-Item -Recurse "$a/VST3/$($env:PRODUCT).vst3" $o/
@@ -153,9 +153,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "build/Toniduferz_artefacts/Release/AU/$PRODUCT.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "build/Diggatoni_artefacts/Release/AU/$PRODUCT.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          auval -v aumu TnDf Swtd
+          auval -v aumu DgTn Swtd
 
       - name: Bluetooth key in the app (macOS)
         if: runner.os == 'macOS'
@@ -168,7 +168,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          a="build/Toniduferz_artefacts/Release"
+          a="build/Diggatoni_artefacts/Release"
           o="$ZIP-macOS"
           mkdir -p "$o"
           cp -R "$a/VST3/$PRODUCT.vst3" "$a/AU/$PRODUCT.component" "$a/Standalone/$PRODUCT.app" "$o/"
@@ -190,7 +190,7 @@ jobs:
           curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
           unzip -q pluginval.zip
           for i in 1 2 3; do
-            xvfb-run -a ./pluginval --strictness-level 8 --timeout-ms 600000 --validate "build/Toniduferz_artefacts/Release/VST3/$PRODUCT.vst3" && exit 0
+            xvfb-run -a ./pluginval --strictness-level 8 --timeout-ms 600000 --validate "build/Diggatoni_artefacts/Release/VST3/$PRODUCT.vst3" && exit 0
             echo "::warning::pluginval try $i did not pass"
           done
           exit 1
@@ -199,7 +199,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          a="build/Toniduferz_artefacts/Release"
+          a="build/Diggatoni_artefacts/Release"
           o="$ZIP-Linux"
           mkdir -p "$o"
           cp -R "$a/VST3/$PRODUCT.vst3" "$a/LV2/$PRODUCT.lv2" "$a/Standalone/$PRODUCT" "$o/"
