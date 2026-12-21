@@ -74,6 +74,7 @@ struct Transport {
     bool playing = false;
     double ppq = 0.0;
     double bpm = 120.0;
+    double end = -1.0;   /* (the engine's own: where this stretch ends, in quarter notes) */
 };
 
 class Engine
@@ -176,6 +177,8 @@ private:
     void arpRemove(int t, int note);
     void arpTick(int t);
     void arpSchedule(int n, const Transport &tr);
+    void play(float *L, float *R, int n, const Transport &tr);
+    double clock = 0.0;   /* where the last block ended: the next one starts exactly there */
     void processSeg(float *L, float *R, int n, const Transport &tr);
     bool nextPattern();   /* true: another pattern */
     void recNoteOn(int track, int note, float vel);

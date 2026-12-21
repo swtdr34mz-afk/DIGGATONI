@@ -127,7 +127,7 @@ void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
     /* the transport: the host's while it plays, else the own one (PLAY on the panel) */
     Transport tr;
     double bpm = 30.0 + ps[(size_t)gidx(G_TEMPO)]->get() * 270.0;
-    bool hostPlay = false;
+    bool hostPlay = false, hostPos = false;
     double hostPpq = 0.0;
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
@@ -135,9 +135,14 @@ void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
             if (auto b = pos->getBpm())
                 bpm = *b;
             if (auto q = pos->getPpqPosition())
-                hostPpq = *q;
+                hostPpq = *q, hostPos = true;
         }
     hostPlaying.store(hostPlay);
+    if (hostPlay && !hostPos) {   /* (a host that plays but tells no position: counted here) */
+        hostPpq = hostWas ? hostCount : 0.0;
+        hostCount = hostPpq + bpm / 60.0 * n / sr;
+    }
+    hostWas = hostPlay;
     if (hostPlay) {
         tr.playing = true, tr.ppq = hostPpq, tr.bpm = bpm;
         ownWas = false;

@@ -1,4 +1,7 @@
 ## Unreleased
+- Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size. Every step now plays exactly once.
+- Fixed: MONO tracks clicked when the next note came.
+- About half the CPU load: full patterns with all sixteen tracks no longer crackle.
 
 ## 1.1
 - FM TONE rebuilt from the ground up: algorithms, ratios, HARM, detune, feedback, envelopes, delays and key tracking follow the Digitone II's own curves, checked knob by knob. INIT is now the original's bare sine.

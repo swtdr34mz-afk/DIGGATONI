@@ -273,8 +273,8 @@ void Engine::schedule(int n, const Transport &tr)
         return;
     }
     const Pattern &P = pat[patIndex.load()];
-    const double bps = tr.bpm / 60.0 / sr;
-    const double p0 = tr.ppq - patStart, p1 = p0 + bps * n;   /* (from the pattern's start) */
+    const double p0 = tr.ppq - patStart, p1 = tr.end - patStart;   /* (from the pattern's start) */
+    const double bps = std::max(1.0e-12, (p1 - p0) / n);
     const float swing = 0.5f + gp(G_SWING) * 0.3f;
     for (int t = 0; t < NTR; ++t) {
         const TrackSeq &ts = P.t[t];
@@ -299,7 +299,7 @@ void Engine::schedule(int n, const Transport &tr)
             if (tm >= segLimit)
                 continue;
             if (tm >= p0 && tm < p1)
-                evs.push_back({(int)((tm - p0) / bps), t, i, k, 1.0f, false});
+                evs.push_back({std::min(n - 1, (int)((tm - p0) / bps)), t, i, k, 1.0f, false});
             if (s.type == TRIG_NOTE && s.retrig) {
                 const double every = 4.0 / RTR_RATES[std::min<int>(s.rtrRate, 16)];
                 const double span = std::max(1, (int)s.rtrLen) * 0.25 * stepLen;
@@ -310,7 +310,7 @@ void Engine::schedule(int n, const Transport &tr)
                     if (tj < p0)
                         continue;
                     const float curve = 1.0f + (float)s.rtrVel / 127.0f * (float)(j * every / span);
-                    evs.push_back({(int)((tj - p0) / bps), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
+                    evs.push_back({std::min(n - 1, (int)((tj - p0) / bps)), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
                 }
             }
         }
@@ -620,13 +620,34 @@ bool Engine::nextPattern()
     return true;
 }
 
+/* The transport. A host's position is only roughly the last one plus the block (rounded to ticks, a float, jitter): taken
+   as it is, a step on the seam of two blocks plays twice or not at all. So every block starts exactly where the last one
+   ended, and small differences are made up over the next blocks; a real jump (a loop, a click in the timeline) is followed. */
 void Engine::process(float *L, float *R, int n, const Transport &tr)
 {
+    if (n <= 0)
+        return;
     if (!tr.playing) {
         running = false;
         processSeg(L, R, n, tr);
         return;
     }
+    Transport t = tr;
+    t.bpm = std::max(5.0, tr.bpm);
+    const double len = t.bpm / 60.0 / sr * n;
+    double err = tr.ppq - clock;
+    if (!running || std::fabs(err) > 0.03 + 0.25 * len) {
+        const double grid = std::round(tr.ppq * 96.0) / 96.0;   /* (a hair past the step it starts on: that step plays) */
+        clock = std::fabs(tr.ppq - grid) < 0.002 ? grid : tr.ppq;
+        err = tr.ppq - clock;
+    }
+    t.ppq = clock;
+    t.end = clock = clock + len + std::clamp(err * std::min(1.0, n / (0.05 * sr)), -0.5 * len, 0.5 * len);
+    play(L, R, n, t);
+}
+
+void Engine::play(float *L, float *R, int n, const Transport &tr)
+{
     if (!running) {   /* starting: the song from its top, else on the pattern grid (a host can start mid-song) */
         running = true, songRep = 0, chainPos = 0;
         if (songMode.load() && songLen.load() > 0) {
@@ -641,28 +662,30 @@ void Engine::process(float *L, float *R, int n, const Transport &tr)
         loopEnd = patStart + patQuarters(patIndex.load());
         wasPlaying = false;
     }
-    if (tr.ppq < patStart - 1.0e-9 || tr.ppq > loopEnd + 1.0) {   /* (the host jumped) */
+    if (tr.ppq < patStart - 1.0e-6 || tr.ppq > loopEnd + 1.0) {   /* (the host jumped) */
         const double Q = patQuarters(patIndex.load());
         patStart = std::floor(tr.ppq / Q + 1.0e-9) * Q, loopEnd = patStart + Q;
         wasPlaying = false;
     }
-    const double bps = tr.bpm / 60.0 / sr;
-    const int b = (int)std::ceil((loopEnd - tr.ppq) / bps - 1.0e-6);
-    if (b < n) {   /* a loop of the pattern ends in this block: maybe another pattern from here */
+    if (tr.end > loopEnd) {   /* a loop of the pattern ends in this block: maybe another pattern from here */
         const bool change = songMode.load() || patNext.load() >= 0 || chainLen.load() > 1;
-        const double end = loopEnd;
-        if (b > 0) {
-            segLimit = change ? end - patStart : 1.0e18;   /* (the old pattern plays nothing past its end) */
-            processSeg(L, R, b, tr);
+        const double end = std::max(loopEnd, tr.ppq);
+        const int at = std::clamp((int)std::lround((end - tr.ppq) / (tr.end - tr.ppq) * n), 0, n);
+        Transport a = tr, b = tr;
+        a.end = b.ppq = end;
+        if (at > 0) {
+            segLimit = change ? loopEnd - patStart : 1.0e18;   /* (the old pattern plays nothing past its end) */
+            processSeg(L, R, at, a);
             segLimit = 1.0e18;
         }
-        const int at = std::max(0, b);
+        const double was = loopEnd;
         if (nextPattern())
-            patStart = end;
-        loopEnd = end + patQuarters(patIndex.load());
-        Transport t2 = tr;
-        t2.ppq = tr.ppq + bps * at;
-        process(L + at, R + at, n - at, t2);
+            patStart = was;
+        loopEnd = was + patQuarters(patIndex.load());
+        if (at < n)
+            play(L + at, R + at, n - at, b);
+        else
+            clock = end;   /* (the rest, less than a sample, belongs to the next block) */
         return;
     }
     processSeg(L, R, n, tr);
@@ -816,8 +839,8 @@ void Engine::arpTick(int t)
 
 void Engine::arpSchedule(int n, const Transport &tr)
 {
-    const double bps = std::max(20.0, tr.bpm) / 60.0 / sr;
-    const double q0 = tr.playing ? tr.ppq : arpClock, q1 = q0 + bps * n;
+    const double q0 = tr.playing ? tr.ppq : arpClock, q1 = tr.playing ? tr.end : q0 + std::max(20.0, tr.bpm) / 60.0 / sr * n;
+    const double bps = std::max(1.0e-12, (q1 - q0) / n);
     for (int t = 0; t < NTR; ++t) {
         Arp &a = arp[t];
         if (!arpOn(t)) {
@@ -831,7 +854,7 @@ void Engine::arpSchedule(int n, const Transport &tr)
             a.next = tr.playing ? std::ceil(q0 / div - 1.0e-6) * div : q0;
         for (int g = 0; g < 64 && a.next < q1; ++g, a.next += div)
             if (a.next >= q0 - 1.0e-9)
-                evs.push_back({(int)std::max(0.0, (a.next - q0) / bps), t, -1, 0, 1.0f, false});
+                evs.push_back({std::min(n - 1, (int)std::max(0.0, (a.next - q0) / bps)), t, -1, 0, 1.0f, false});
     }
     if (!tr.playing)
         arpClock = q1;
@@ -840,7 +863,7 @@ void Engine::arpSchedule(int n, const Transport &tr)
 
 void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
 {
-    ppqEnd = tr.ppq + (tr.playing ? tr.bpm / 60.0 / sr * n : 0.0);
+    ppqEnd = tr.playing ? tr.end : tr.ppq;
     lastBpm = std::max(20.0, tr.bpm);
     schedule(n, tr);
     arpSchedule(n, tr);
