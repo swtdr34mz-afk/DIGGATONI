@@ -115,7 +115,7 @@ inline const std::vector<Factory> &factory()
                       {V + VP_F_ATK, 0.0f}, {V + VP_F_DEC, 0.36f}, {V + VP_F_SUS, 0.12f}, {V + VP_F_REL, 0.3f}, {V + VP_F_KEY, 0.4f},
                       {V + VP_A_ATK, 0.0f}, {V + VP_A_HLD, 1.0f}, {V + VP_A_DEC, 0.5f}, {V + VP_A_SUS, 0.8f}, {V + VP_A_REL, 0.22f},
                       {V + VP_A_MODE, c(1, 2)}, {V + VP_X_OVR, 0.3f}, {V + VP_X_ODRT, c(0, 2)},
-                      {TP_S_REV, 0.06f}, {TP_POLY, c(0, 2)}, {TP_PORT, 0.12f}, {TP_T_NOTE, 36.0f / 127.0f}}});
+                      {V + VP_VOL, 0.95f}, {TP_S_REV, 0.06f}, {TP_POLY, c(0, 2)}, {TP_PORT, 0.12f}, {TP_T_NOTE, 36.0f / 127.0f}}});
         return v;
     }();
     return f;
