@@ -29,7 +29,7 @@ namespace
 {
 /* the colours: the print (white, the second functions in a warm sand), ONE glow for everything lit: tomato orange */
 const juce::Colour PRINT_W(0xffece8e2), MINT(0xffe8c8a0), GLOW(0xffff6a2c), GLOW_HOT(0xffffb487);
-const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xffffd9b8), CYAN = GLOW;
+const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xffd6ee3a), CYAN = GLOW;
 /* the lights in the colours of the hardware manual's cover art: pink, teal, lime, ochre, violet, orange. Each light
  * has its own place in the spectrum; now and then they glitch: for a few frames every light jumps to a random one of
  * the six, then all of them move one colour on (glitch::tick, from the panel's timer; UI thread only) */
