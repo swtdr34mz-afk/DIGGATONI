@@ -904,10 +904,16 @@ struct Panel::Display : juce::Component
         }
         if (nm.startsWith("N.MO") || nm == "NMOD") { for (int x = cx - 9; x <= cx + 9; x += 2) dot(x, cy); fill(cx - 1 + (int)std::lround((v - 0.5f) * 14.0f), cy - 1, 3, 3); return true; }
         if (nm.startsWith("M.OC")) { fill(cx - 4, cy - 6, 1, 13); for (int i = 0; i < 3; ++i) { fill(cx - 6, cy - 6 + i * 6, 5, 1); str(juce::String(-i), cx + 1, cy - 7 + i * 5); } return true; }
-        if (nm == "BASE" && k % 4 < 3 && panel.slot(k + 1).name.toUpperCase() == "WDTH") {   /* BASE and WDTH: one wide picture */
+        if ((nm == "BASE" || nm == "FREQ") && k % 4 < 3 && juce::StringArray({"WDTH", "RESO"}).contains(panel.slot(k + 1).name.toUpperCase())) {   /* BASE and WDTH, FREQ and RESO: one wide picture */
             const auto s2 = panel.slot(k + 1);
             const float w = s2.param >= 0 ? panel.proc.param(s2.param)->get() : 1.0f;
             box(cx - 12, cy - 7, 50, 15);
+            if (nm == "FREQ") {   /* the cutoff as the open part, the resonance as a line under it */
+                fill(cx - 10, cy - 3, juce::jmax(1, (int)std::lround(v * 46.0f)), 1);
+                fill(cx - 12, cy, 50, 1);
+                if (w > 0.01f) fill(cx - 10, cy + 3, juce::jmax(1, (int)std::lround(w * 46.0f)), 1);
+                return true;
+            }
             fill(cx - 10 + (int)std::lround(v * 20.0f), cy - 3, juce::jmax(1, (int)std::lround(w * 44.0f) - (int)std::lround(v * 20.0f)), 1);
             fill(cx - 12, cy, 50, 1);
             juce::ignoreUnused(row);
@@ -973,7 +979,7 @@ struct Panel::Display : juce::Component
                 strC(nm, cx, ly, lk, 4);
                 continue;
             }
-            if (nm == "WDTH" && k % 4 > 0 && panel.slot(k - 1).name.toUpperCase() == "BASE" && !showVal && !lk) {   /* (drawn with BASE) */
+            if ((nm == "WDTH" || nm == "RESO") && k % 4 > 0 && juce::StringArray({"BASE", "FREQ"}).contains(panel.slot(k - 1).name.toUpperCase()) && !showVal && !lk) {   /* (drawn with BASE) */
                 strC(nm, cx, ly, lk, 4);
                 continue;
             }
