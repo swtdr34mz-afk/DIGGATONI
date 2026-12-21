@@ -15,5 +15,5 @@ permission.
 ## Licence
 
 DIGGATONI's own code is under the Mozilla Public License 2.0 (LICENSE). The RIFT machines (dsp/rift/) are de_patterning's
-work under the GNU Affero General Public License 3.0; the plugin as built, with them inside, is therefore distributed
+work under the GNU Affero General Public License 3.0 (dsp/rift/LICENSE-AGPL-3.0); the plugin as built, with them inside, is therefore distributed
 under the terms of the AGPL-3.0, and its complete source is this repository.
