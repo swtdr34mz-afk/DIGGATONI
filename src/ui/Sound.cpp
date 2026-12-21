@@ -39,7 +39,7 @@ const std::vector<Sound::Group> &Sound::groups()
             {"LFO 1", range(TP_L1, TP_L2), false, X0, row(4), COLW},
             {"LFO 2", range(TP_L2, TP_L3), false, X1, row(4), COLW},
             {"LFO 3", range(TP_L3, TP_L3 + 8), false, X0, row(5), COLW},
-            {"MASTER", {G_OVERDRIVE, G_SWING, G_ACCENT, G_TEMPO, G_VOLUME}, true, X1, row(5), COLW},
+            {"MASTER", {G_OVERDRIVE, G_SWING, G_ACCENT, G_TEMPO, G_VOLUME, G_OS}, true, X1, row(5), COLW},
             {"DELAY", range(G_DLY_TIM, G_REV_PRE), true, X0, row(6), COLW},
             {"REVERB", range(G_REV_PRE, G_CHR_DEP), true, X1, row(6), COLW},
             {"CHORUS", range(G_CHR_DEP, G_CMP_THR), true, X0, row(7), COLW},
@@ -309,9 +309,14 @@ void Sound::choose(bool filter)
     const int t = track();
     const int n = filter ? NFMACH : NMACH, tp = filter ? TP_FMACH : TP_MACH;
     const int cur = choiceIndex(proc.param(pidx(t, tp))->get(), n);
+    const bool rift = choiceIndex(proc.param(gidx(G_OS))->get(), 2) == 1;
     juce::PopupMenu m;
     m.addSectionHeader(trackName(t) + (filter ? " FILTER" : " MACHINE"));
-    for (int i = 0; i < n; ++i) m.addItem(i + 1, filter ? FMACH_NAME[i] : MACH_NAME[i], true, i == cur);
+    for (int i = 0; i < n; ++i) {
+        if (!filter && riftMachine(i) && !rift && i != cur) continue;   /* RIFT's machines only on the RIFT OS */
+        if (!filter && i == NMACH_STOCK) m.addSectionHeader("RIFT - by de_patterning");
+        m.addItem(i + 1, filter ? FMACH_NAME[i] : MACH_NAME[i], true, i == cur);
+    }
     juce::Component::SafePointer<Sound> self(this);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self, t, n, tp](int r) {
         if (self == nullptr || r <= 0) return;

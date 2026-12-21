@@ -59,3 +59,10 @@
 - OS 1.11 and 1.12: section 7 (SHARC DSP image, 836,956 B) byte-identical -> sound engine the same; RIFT builds on 1.11.
 - Found at blob 0xa7ac (float32 LE): RATIO C 19 steps, RATIO A/B 36 steps -> now in dsp/Voice.cpp, test in engine_tests. RATIO B = B1:B2 pair (36x36, B2 wraps); its CC mapping still to confirm with the 2.2 recording.
 - Many more float tables in the blob (wave data before 0xa7ac, curves after, filter coefficient sets 0x3b72c..0x5b3f0); to be assigned by comparing with the recording.
+
+## RIFT (de_patterning's firmware) in DIGGATONI (21.12.2026)
+- Permission: Kenny (de_patterning) said OK on Discord (21.12.2026) to port RIFT's engines into DIGGATONI with credit (GUI + manual + homepage). Ported files carry an AGPL notice plus "used with the author's permission".
+- Global param OS (MASTER group in SOUND): STOCK | RIFT. RIFT shows the RIFT machines in the MACHINE menu (section "RIFT - by de_patterning").
+- FASCIA done: dsp/rift/Fascia.{h,cpp} = live.py operation for operation (no FMA: -ffp-contract=off / pragma). tests/rift_fascia_test: 70 cases (30 audition + 40 random, half with moving controls) bit for bit vs RIFT (hashes in tests/rift_fascia_ref.h; regenerate with tools/rift/ref_fascia.py + ref_to_header.py, needs the DN2-Rift repo + numpy/scipy). In Voice: machine M_FASCIA, 48 kHz blocks read linearly at the host rate, level x1.4 (calibrate later).
+- Next engines (live.py lines): SILT 969, LIGATURE 856, JUNCTION 702, ORGAN 641, SMEAR 617, DIGIDRUM 392, STRATA 333, PLATEAU 294, CONTOUR 236, SPALL 226 (+ CHORUS/MVERB/GLASS etc. are FX/UI parts). Same method: port, reference renders, hash test.
+- GUI todo when RIFT is in: Kenny's credit on the panel, and the water-drop sticker top right (an insider between the owner and Kenny; draw our own vinyl-sticker drop, do not copy the emoji image).

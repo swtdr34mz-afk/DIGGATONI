@@ -71,7 +71,7 @@ float morph(float pos, float p, float dp)
 }
 } // namespace
 
-const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER"};
+const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA"};
 const char *const FMACH_NAME[NFMACH] = {"MULTI-MODE", "LOWPASS 4", "LEGACY LP/HP", "COMB-", "COMB+", "EQUALIZER"};
 
 const char *const SYN_KNOB[NMACH][32] = {
@@ -90,7 +90,11 @@ const char *const SYN_KNOB[NMACH][32] = {
     {"TUNE", "SWRM", "DET", "MIX", "M.OCT", "MAIN", "ANIM", "N.MOD",
      "", "", "", "", "", "", "", "",
      "", "", "", "", "", "", "", "",
-     "", "", "", "", "", "", "", ""}};
+     "", "", "", "", "", "", "", ""},
+    {"TYPA", "TYPB", "HARD", "DUST", "TZFM", "BEND", "MIX", "DEC",
+     "BODA", "BODB", "TUNE", "GEOM", "MATL", "POS", "COUP", "DAMP",
+     "MORPH", "FORM", "SHIFT", "RING", "SIDE", "FOLD", "LPG", "CHAR",
+     "ATK", "CLIK", "CTYP", "XMOD", "FDBK", "BUZZ", "WATR", "VARY"}};
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
@@ -109,7 +113,9 @@ const float SYN_DEF[NMACH][32] = {
     {0.5f, 0.0f, 0.3f, 0.5f, 0.5f, 0.0f, 0.3f, 0.0f,
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0,
-     0, 0, 0, 0, 0, 0, 0, 0}};
+     0, 0, 0, 0, 0, 0, 0, 0},
+    /* FASCIA: RIFT's init */
+    {0.0f / 127.0f, 1.0f / 127.0f, 90.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 30.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 121.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 50.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 28.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f}};
 
 const float RATIO_C[] = {0.25f, 0.5f, 0.75f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_C = (int)(sizeof(RATIO_C) / sizeof(RATIO_C[0]));
@@ -158,6 +164,13 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
         const int r = listIndex(k[11], 3);   /* OFF, ON, RANDOM */
         if (r == 1)
             ph[0] = ph[1] = 0.0;
+    }
+    if (mach == M_FASCIA) {
+        fas.rest();
+        fas.noteOn(nt, v);
+        for (float &x : fasBuf) x = 0.0f;
+        fasStep = 48000.0 / (double)sr;
+        fasPos = (double)rift::fascia::BLOCK;   /* the first tick renders the first block */
     }
     envA = envB = 0.0f;
     stA = stB = 0;
@@ -497,12 +510,31 @@ float Voice::swarmer()
     return out;
 }
 
+/* FASCIA (RIFT, by de_patterning): its 48 kHz blocks, read linearly at the host's rate */
+float Voice::fascia()
+{
+    constexpr int B = rift::fascia::BLOCK;
+    if (fasPos >= (double)B) {
+        int q[rift::fascia::NCTL];
+        for (int i = 0; i < rift::fascia::NCTL; ++i) q[i] = (int)std::lround(std::clamp(k[i], 0.0f, 1.0f) * 127.0f);
+        fasBuf[0] = fasBuf[B];
+        fas.block(q, fasBuf + 1);
+        fasPos -= (double)B;
+    }
+    const int i = (int)fasPos;
+    const float f = (float)(fasPos - (double)i);
+    const float y = fasBuf[i] + (fasBuf[i + 1] - fasBuf[i]) * f;
+    fasPos += fasStep;
+    return y * 1.4f;
+}
+
 float Voice::sourceTick()
 {
     switch (mach) {
     case M_FMDRUM: return fmDrum();
     case M_WAVETONE: return waveTone();
     case M_SWARMER: return swarmer();
+    case M_FASCIA: return fascia();
     default: return fmTone();
     }
 }

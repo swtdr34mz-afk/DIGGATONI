@@ -81,6 +81,7 @@ set(DG_SOURCES
     src/ui/Art.cpp
     dsp/Engine.cpp
     dsp/Voice.cpp
+    dsp/rift/Fascia.cpp
     dsp/Params.cpp)
 target_sources(Diggatoni PRIVATE ${DG_SOURCES})
 target_include_directories(Diggatoni PRIVATE dsp src)
@@ -113,3 +114,6 @@ if(DG_SNAPSHOT)
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(DiggatoniShot PRIVATE DiggatoniData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
+
+# RIFT's engines follow its float32 contract operation for operation: no fused multiply-adds
+set_source_files_properties(dsp/rift/Fascia.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>")

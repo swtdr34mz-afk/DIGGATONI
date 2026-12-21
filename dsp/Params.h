@@ -38,6 +38,7 @@ enum Global {
     G_CHR_DEP, G_CHR_SPD, G_CHR_HPF, G_CHR_WID, G_CHR_DEL, G_CHR_REV, G_CHR_VOL,
     G_CMP_THR, G_CMP_ATK, G_CMP_REL, G_CMP_MUP, G_CMP_RAT, G_CMP_MIX, G_CMP_VOL,
     G_OVERDRIVE, G_SWING, G_TEMPO, G_ACCENT, G_VOLUME,
+    G_OS,   /* STOCK or RIFT (de_patterning's firmware: its machines in the MACHINE menu) */
     NGLOBAL
 };
 

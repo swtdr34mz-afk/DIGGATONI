@@ -16,10 +16,13 @@
 #pragma once
 #include <cmath>
 #include <cstdint>
+#include "rift/Fascia.h"
 
 namespace td
 {
-enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, NMACH };
+enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, NMACH };
+constexpr int NMACH_STOCK = 4;   /* the stock OS's machines; RIFT adds the rest (FASCIA ...) */
+inline bool riftMachine(int m) { return m >= NMACH_STOCK; }
 extern const char *const MACH_NAME[NMACH];
 extern const char *const SYN_KNOB[NMACH][32];   /* the four SYN pages' knobs ("" none) */
 extern const float SYN_DEF[NMACH][32];
@@ -70,7 +73,7 @@ public:
     void prepare(float sampleRate);
     /* a new note: the machine, the filter machine, the knobs (NKNOB values 0..1), note, velocity 0..1 */
     void start(int machine, int filterMachine, const float *knobs, float note, float vel, uint32_t seed);
-    void release() { gate = false; }
+    void release() { gate = false; fas.noteOff(); }
     /* the knobs while it plays (locks, LFOs): read every sample block */
     void setKnobs(const float *knobs);
     /* adds n samples to L, R */
@@ -118,6 +121,11 @@ private:
     float fmDrum();
     float waveTone();
     float swarmer();
+    float fascia();
+    /* RIFT's FASCIA (48 kHz, blocks of 32), read at the host's rate */
+    rift::fascia::Voice fas;
+    float fasBuf[rift::fascia::BLOCK + 1] = {};
+    double fasPos = 0.0, fasStep = 1.0;
     float filterTick(float x);
 };
 } // namespace td

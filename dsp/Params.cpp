@@ -11,9 +11,10 @@ const char *const WAVE_NAME[NWAV] = {"TRI", "SINE", "SQR", "SAW", "EXP", "RAMP",
 const char *const LMODE_NAME[NLMODE] = {"FREE", "TRIG", "HOLD", "ONE", "HALF"};
 namespace
 {
-const char *const MACH_CH[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER"};
+const char *const MACH_CH[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA"};
 const char *const FMACH_CH[NFMACH] = {"MULTI-MODE", "LOWPASS 4", "LEGACY LP/HP", "COMB-", "COMB+", "EQUALIZER"};
 const char *const ONOFF[2] = {"OFF", "ON"};
+const char *const OS_CH[2] = {"STOCK", "RIFT"};
 const char *const PREPOST[2] = {"PRE", "POST"};
 const char *const AMPMODE[2] = {"AHD", "ADSR"};
 const char *const POLY[2] = {"MONO", "POLY"};
@@ -139,6 +140,7 @@ const std::vector<ParamDef> &params()
         g("tempo", "Tempo", "BPM", (120.0f - 30.0f) / 270.0f, K_BPM, G_TEMPO);
         g("accent", "Accent", "ACC", 0.5f, K_U, G_ACCENT);
         g("volume", "Main Volume", "MAIN", 0.79f, K_U, G_VOLUME);
+        g("os", "OS", "OS", 0.0f, K_CHOICE, G_OS, 2, OS_CH);
         return v;
     }();
     return list;
@@ -190,6 +192,9 @@ std::string paramText(int p, float v, int machine)
             const int b = listIndex(v, NRATIO_AB * NRATIO_AB);
             std::snprintf(t, sizeof t, "%g:%g", RATIO_AB[b / NRATIO_AB], RATIO_AB[b % NRATIO_AB]);
             return t;
+        }
+        if (machine == M_FASCIA && d.tp < 32) {
+            if (const char *ch = rift::fascia::ctlText(d.tp, (int)std::lround(v * 127.0f))) return ch;
         }
         if (machine == M_FMTONE && d.tp == 0) {
             std::snprintf(t, sizeof t, "%d", listIndex(v, 8) + 1);
