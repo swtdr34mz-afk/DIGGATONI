@@ -1,6 +1,6 @@
 # profile.json -> steps.txt: index machine note vel hold + 32 SYN values (0..1 of the knob's own range; -1 untouched)
 import json, sys
-P = sys.argv[1] if len(sys.argv) > 1 else "/mnt/user-data/uploads/MY ELEKTRON DIGITONE II 2026-12-21 08-45/profile.json"
+P = sys.argv[1] if len(sys.argv) > 1 else "/mnt/user-data/uploads/MY ELEKTRON DIGITONE II 2026-12-21 10-54/profile.json"
 # stepped knobs: the DN2 takes their CC as the step index (FM TONE RATIO C 19, A 36, B 36x36 B1:B2 pairs - B to be confirmed)
 STEPS = {(0, 1): 19, (0, 2): 36, (0, 3): 36 * 36}
 d = json.load(open(P))

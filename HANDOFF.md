@@ -72,3 +72,14 @@
 - Not ported: CHORUS (an FX track: other tracks routed through the Monomachine chorus as a SHARC DSL program, mfx2.chorus + perc.dsl; needs track routing in the engine first). PLATEAU, CONTACT: pulled by Kenny. Sample machines: need Machinedrum/DT2 ROMs.
 - Next for RIFT: level match of the 8 machines against the stock ones (now rough factors in Voice::sourceTick), host tempo for SILT LOOP / LIGATURE TICK, JUNCTION's per-type knob names, then the GUI: Kenny's credit and the water-drop sticker top right.
 - GUI todo when RIFT is in: Kenny's credit on the panel, and the water-drop sticker top right (an insider between the owner and Kenny; draw our own vinyl-sticker drop, do not copy the emoji image).
+
+## C0PYC4T 2.2 QUICK recording vs the engine (21.12.2026, 10-54 folder, 2409 steps)
+- Pipeline: tools/dn2/export.py (profile -> steps.txt), /tmp/dn2match (g++ with -I c0pyc4t/core, all dsp + rift sources), tools/dn2/compare.py (DN2_PROFILE env).
+- Levels (ours minus DN2, median): FM TONE +13.4, FM DRUM +9.9, WAVETONE +18.2, SWARMER +13.0 dB, spread only ~2 dB -> per-machine trims are reliable (do after the timbre fixes).
+- Timbre is the big gap:
+  - FM TONE far too dark (centroid 2.8 oct low): at LEV 64 the DN2 has harmonics to 12+ at -40 dB, ours stops at h3. Index scale (k^2*7) too low and/or the B branch too quiet in algo 0.
+  - RATIO knobs: the DN2 does NOT take the CC as the step index (C 0..16 sounds the same). Centroid changes in ~16-CC plateaus; mapping still unclear. Spread mapping (STEPS={}) gives no better FM TONE match than index mapping -> the index scale dominates first.
+  - WAVETONE: WAVE 1 sweep (table 0, PD 64) is a smooth morph; wave 0 already has h2 -15, h3 -24 (ours near sine, h2 -46). Measured spectra per WAVE value can build the table directly.
+  - FM DRUM reference: DN2 nearly a sine (h2 -52), ours h2 dominant (+27 dB over h1).
+  - SWARMER closest (harm dist 6.4 dB).
+- RIFT research notes worth reading for stock tables: /tmp/rift/docs (w5-tables, waverider-*, sharc-voice-path, data-sections).

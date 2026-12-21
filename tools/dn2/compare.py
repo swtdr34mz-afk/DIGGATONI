@@ -1,5 +1,6 @@
 import json, math, sys, statistics as st, collections
-P = "/mnt/user-data/uploads/MY ELEKTRON DIGITONE II 2026-12-21 08-45/profile.json"
+import os
+P = os.environ.get("DN2_PROFILE", "/mnt/user-data/uploads/MY ELEKTRON DIGITONE II 2026-12-21 10-54/profile.json")
 d = json.load(open(P)); S = {s["index"]: s for s in d["steps"]}
 ours = {}
 for l in open(sys.argv[1] if len(sys.argv) > 1 else "ours.txt"):
