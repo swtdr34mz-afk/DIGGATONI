@@ -370,6 +370,37 @@ int main()
                   std::fabs(t.lockOr(TP_V0 + VP_F_FRQ, -1) - 0.5f) < 1e-4f && b.t[9].s[0].type == TRIG_LOCK && b.t[9].s[0].hasLock(TP_S_REV),
               "pattern text: every field comes back");
     }
+    /* a loud FM TONE chord stays clean: six notes at full velocity, nothing but the six sines (the guard must not crackle) */
+    {
+        auto dirt = [](float vel) {
+            Run r;
+            const int nt[6] = {48, 55, 60, 64, 67, 71};
+            for (int n : nt)
+                r.e->noteOn(4, n, vel);
+            r.run(0.5f);
+            std::vector<float> l(48000), rr(48000);
+            for (int i = 0; i < 48000; i += 256)
+                r.e->process(l.data() + i, rr.data() + i, std::min(256, 48000 - i), r.tr);
+            double all = 0.0, own = 0.0;
+            for (int i = 0; i < 48000; ++i) {
+                l[(size_t)i] *= 0.5f - 0.5f * std::cos(6.2831853f * (float)i / 48000.0f);
+                all += (double)l[(size_t)i] * l[(size_t)i];
+            }
+            for (int n : nt) {
+                const int c = (int)(440.0 * std::pow(2.0, (n - 69) / 12.0) + 0.5);
+                for (int f = c - 6; f <= c + 6; ++f) {
+                    double a = 0.0, b = 0.0;
+                    for (int i = 0; i < 48000; ++i)
+                        a += l[(size_t)i] * std::cos(6.283185307179586 * f * i / 48000.0), b += l[(size_t)i] * std::sin(6.283185307179586 * f * i / 48000.0);
+                    own += 2.0 * (a * a + b * b) / 48000.0;
+                }
+            }
+            return (float)(10.0 * std::log10(std::max(1.0e-9, (all - own) / all)));
+        };
+        const float a = dirt(100.0f / 127.0f), b = dirt(1.0f);
+        check(a < -55.0f, "FM TONE chord at velocity 100: clean", a);
+        check(b < -32.0f, "FM TONE chord at full velocity: no crackle", b);
+    }
     /* the ear guard: the loudest, harshest patch on all tracks at once never goes above -3 dBFS */
     {
         Run r;

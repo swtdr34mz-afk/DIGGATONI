@@ -1,4 +1,6 @@
 ## Unreleased
+- SEQ view: the beats stand out - steps 1-4 and 9-12 in colour, 5-8 and 13-16 grey. Track and pattern names are easier to read.
+- Loud chords no longer crackle: more headroom, and the output guard now looks ahead and works smoothly.
 - FM TONE rebuilt from the ground up: eight algorithms, LEV, HARM, DTUN, feedback, envelopes, delays and key tracking now follow the Digitone II's own curves, checked knob by knob against it.
 - FM TONE's INIT is the original's: ALGO 1, every ratio 1.00, MIX at X, a bare sine.
 - RATIO B runs through the original's list of pairs; HARM reads -26 to +26.

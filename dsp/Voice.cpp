@@ -712,7 +712,7 @@ float Voice::filterTick(float x)
 }
 
 /* velocity: the DN2 gives 0.314 dB a step (40 dB over the range), as recorded on all four machines */
-static float velGain(float v) { return 0.6f * std::pow(10.0f, (v * 127.0f - 100.0f) * 0.0157f); }
+static float velGain(float v) { return 0.3f * std::pow(10.0f, (v * 127.0f - 100.0f) * 0.0157f); }
 
 void Voice::render(float *L, float *R, int n)
 {

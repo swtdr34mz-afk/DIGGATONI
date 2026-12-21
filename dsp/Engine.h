@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <algorithm>
 #include <vector>
 
 namespace td
@@ -87,6 +88,7 @@ public:
     int machineOf(int track) const { return choiceIndex(tp(track, TP_MACH), NMACH); }
     void process(float *L, float *R, int n, const Transport &t);
     /* a note from MIDI or the keys, now (vel 0..1) */
+    static int latencyFor(float rate) { return std::max(16, (int)(rate * 0.0015f)); }   /* samples the ear guard looks ahead */
     void noteOn(int track, int note, float vel);
     void noteOff(int track, int note);
     void allNotesOff();
@@ -199,6 +201,15 @@ private:
     int apW[4] = {};
     float rvHp[2] = {}, rvSh[2] = {};
     float cmpEnv = 0.0f, dcL = 0, dcR = 0, dcXL = 0, dcXR = 0, limGain = 1.0f;
+    std::vector<float> limL, limR, limG;   /* the ear guard's look-ahead (1.5 ms) */
+    double limSum = 0.0;
+    int limN = 1, limW = 0, limHold = 0;
+    void resetLimiter()
+    {
+        limN = latencyFor(sr);
+        limL.assign((size_t)limN, 0.0f), limR.assign((size_t)limN, 0.0f), limG.assign((size_t)limN, 1.0f);
+        limSum = limN, limW = limHold = 0, limGain = 1.0f;
+    }
     std::vector<float> bD[2], bR[2], bC[2], bV[2];
     void fxBlock(float *L, float *R, int n, double bpm);
     long idleSamples = 0;
