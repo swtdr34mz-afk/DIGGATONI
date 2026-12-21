@@ -85,10 +85,10 @@ inline const std::vector<Factory> &factory()
         auto ratioB = [](int b1, int b2) { return (float)(b1 * NRATIO_AB + b2) / (float)(NRATIO_AB * NRATIO_AB - 1); };
         auto cc = [](int v) { return (float)v / 127.0f; };
         std::vector<Factory> v;
-        /* INIT: the Digitone II's init sound on any track (its amp: ADSR, ATK 8 HOLD 127 DEC 32 SUS 96 REL 24) */
+        /* INIT: the Digitone II's init sound on any track (its amp as the screen shows it: ADSR, ATK 0, full sustain) */
         v.push_back({"INIT PATCH", M_FMTONE,
-                     {{V + VP_A_MODE, c(1, 2)}, {V + VP_A_ATK, 8.0f / 127.0f}, {V + VP_A_HLD, 1.0f}, {V + VP_A_DEC, 32.0f / 127.0f},
-                      {V + VP_A_SUS, 96.0f / 127.0f}, {V + VP_A_REL, 24.0f / 127.0f}, {V + VP_F_FRQ, 1.0f}, {TP_POLY, c(1, 2)}}});
+                     {{V + VP_A_MODE, c(1, 2)}, {V + VP_A_ATK, 0.0f}, {V + VP_A_HLD, 1.0f}, {V + VP_A_DEC, 0.45f},
+                      {V + VP_A_SUS, 1.0f}, {V + VP_A_REL, 0.35f}, {V + VP_F_FRQ, 1.0f}, {TP_POLY, c(1, 2)}}});
         /* POLY: an FM electric piano with a glassy tine on top - A on C for the body, B2 at 14 over B1 for the bell,
            the bell's envelope short; a touch of drive, chorus and room */
         v.push_back({"SIGNATURE POLY", M_FMTONE,

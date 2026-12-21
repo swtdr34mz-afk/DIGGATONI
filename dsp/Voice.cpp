@@ -128,20 +128,21 @@ const char *const SYN_KNOB[NMACH][32] = {
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
-    /* FM TONE, WAVETONE, SWARMER: the Digitone II's own init sound (OS 1.12's parameter table, default / range) */
-    {0.0f, 3.0f / 18.0f, 3.0f / 35.0f, (3.0f * 36.0f + 7.0f) / 1295.0f, 0.5f, 0.0f, 0.0f, 0.0f,
-     0.0f, 32.0f / 127.0f, 1.0f, 0.0f, 0.0f, 32.0f / 127.0f, 1.0f, 0.0f,
+    /* FM TONE: the Digitone II's own init sound as its screen shows it (ALGO 2, C 1.00, A 2.75, B 0.25 / 6.00,
+       MIX in the middle, A and B: ATK 0, DEC half, END up, LEV about 40) */
+    {1.0f / 7.0f, 3.0f / 18.0f, 10.0f / 35.0f, 21.0f / 1295.0f, 0.5f, 0.0f, 0.0f, 0.5f,
+     0.0f, 0.5f, 1.0f, 0.4f, 0.0f, 0.5f, 1.0f, 0.4f,
      0.0f, 1.0f, 1.0f, 0.25f, 0.0f, 1.0f, 1.0f, 0.0f,
-     0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f},
+     0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0.3f, 0.0f},
     {48.0f / 127.0f, 0.25f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
      0.3f, 0.0f, 3.0f / 24.0f, 0.3f, 0.3f, 0.0f, 7.0f / 24.0f, 0.0f,
      0.0f, 0.45f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
      0.0f, 0.25f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f},
-    {0.5f, 0.0f, 0.5f, 100.0f / 127.0f, 0.5f, 0.0f, 0.5f, 100.0f / 127.0f,
-     0.5f, 0.0f, 0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f,
-     0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+    {0.5f, 0.5f, 0.5f, 1.0f, 0.5f, 0.0f, 0.5f, 0.0f,
+     0.5f, 0.0f, 0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 0.0f,
+     0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f,
      0, 0, 0, 0, 0, 0, 0, 0},
-    {0.5f, 0.667f, 0.551f, 1.0f, 1.0f, 0.667f, 0.118f, 0.157f,
+    {0.5f, 0.0f, 0.3f, 0.5f, 0.5f, 0.0f, 0.3f, 0.0f,
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0},
