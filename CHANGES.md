@@ -1,4 +1,2 @@
 ## Unreleased
-- OS RIFT: 32 voices a track, 256 in all; RIFT machines set level with the stock ones
-- FM TONE, WAVETONE, FM DRUM measured against a real Digitone II and matched: FM depth curves, WAVETONE's PRIM table rebuilt from the measured waves, tune ranges (+-60 semitones), ring mod and hard sync routed like the hardware, noise grain and level, machine levels balanced
 - [major] First release: an FM groovebox in the spirit of the Digitone II – sixteen tracks, four machines (FM TONE, FM DRUM, WAVETONE, SWARMER) measured against the real one, six filter machines, three LFOs and an arpeggiator per track, the sequencer with trig conditions, parameter locks, retrigs, micro timing and slides, chains, song mode, live recording, delay, reverb, chorus and a compressor; INIT plus three SIGNATURE sounds, your own sounds in folders. OS RIFT: the eight machines of RIFT by de_patterning, 32 voices a track.
