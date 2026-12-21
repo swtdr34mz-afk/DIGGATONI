@@ -42,7 +42,7 @@ const juce::Colour PALS[4][6] = {
     {juce::Colour(0xff3fdacf), juce::Colour(0xff3b7bff), juce::Colour(0xffa356ff), juce::Colour(0xff5ff0a0), juce::Colour(0xff2fb8ff), juce::Colour(0xff8aec3c)},
     {juce::Colour(0xffff7a42), juce::Colour(0xffeeae2c), juce::Colour(0xffff4f8b), juce::Colour(0xffe85fd6), juce::Colour(0xffff9a2e), juce::Colour(0xffd8325a)},
     {juce::Colour(0xff9cff2e), juce::Colour(0xffff3fd2), juce::Colour(0xff2ef6ff), juce::Colour(0xfffff23a), juce::Colour(0xffb44dff), juce::Colour(0xff9cff2e)}};
-inline int mix = [] { const char *e = std::getenv("DG_PAL"); return e ? juce::jlimit(0, 3, std::atoi(e)) : 0; }();
+inline int mix = [] { const char *e = std::getenv("DG_PAL"); return e ? juce::jlimit(0, 3, std::atoi(e)) : 1; }();   /* (DEEP SEA, chosen) */
 #define PAL PALS[mix]
 inline int shift = 0, burst = 0, ver = 0;
 inline uint32_t seed = 1;
