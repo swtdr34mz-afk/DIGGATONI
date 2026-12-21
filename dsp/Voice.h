@@ -23,11 +23,12 @@
 #include "rift/Contour.h"
 #include "rift/Spall.h"
 #include "rift/Strata.h"
+#include "rift/Junction.h"
 #include <memory>
 
 namespace td
 {
-enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_SILT, M_LIGATURE, M_ORGAN, M_CONTOUR, M_SPALL, M_STRATA, NMACH };
+enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_SILT, M_LIGATURE, M_ORGAN, M_CONTOUR, M_SPALL, M_STRATA, M_JUNCTION, NMACH };
 constexpr int NMACH_STOCK = 4;   /* the stock OS's machines; RIFT adds the rest (FASCIA ...) */
 inline bool riftMachine(int m) { return m >= NMACH_STOCK; }
 extern const char *const MACH_NAME[NMACH];
@@ -138,6 +139,8 @@ private:
     rift::contour::Voice ctr;
     rift::spall::Voice spl;
     rift::strata::Voice str;
+    rift::junction::Voice jnc;
+    float riftVel = 1.0f;
     bool riftTrig = false;
     bool orgTrig = false;
     int orgVel = 127;

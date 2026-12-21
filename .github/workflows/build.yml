@@ -66,7 +66,7 @@ jobs:
       - name: build
         run: cmake -S tests -B build-tests -DCMAKE_BUILD_TYPE=Release && cmake --build build-tests --parallel 4
       - name: run
-        run: build-tests/engine_tests && build-tests/rift_fascia_test && build-tests/rift_silt_test && build-tests/rift_ligature_test && build-tests/rift_organ_test && build-tests/rift_contour_test && build-tests/rift_spall_test && build-tests/rift_strata_test
+        run: build-tests/engine_tests && build-tests/rift_fascia_test && build-tests/rift_silt_test && build-tests/rift_ligature_test && build-tests/rift_organ_test && build-tests/rift_contour_test && build-tests/rift_spall_test && build-tests/rift_strata_test && build-tests/rift_junction_test
       - name: demo
         run: build-tests/render_demo DIGGATONI-demo.wav
       - uses: actions/upload-artifact@v4

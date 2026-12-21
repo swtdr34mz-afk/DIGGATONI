@@ -71,7 +71,7 @@ float morph(float pos, float p, float dp)
 }
 } // namespace
 
-const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT", "LIGATURE", "ORGAN", "CONTOUR", "SPALL", "STRATA"};
+const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT", "LIGATURE", "ORGAN", "CONTOUR", "SPALL", "STRATA", "JUNCTION"};
 const char *const FMACH_NAME[NFMACH] = {"MULTI-MODE", "LOWPASS 4", "LEGACY LP/HP", "COMB-", "COMB+", "EQUALIZER"};
 
 const char *const SYN_KNOB[NMACH][32] = {
@@ -116,7 +116,11 @@ const char *const SYN_KNOB[NMACH][32] = {
     {"SCAN", "SIZE", "DENS", "MASS", "COHE", "TURB", "EROD", "LEV",
      "MRPH", "BLUR", "TUNE", "SHFT", "FORM", "WARP", "BED", "RING",
      "BRTH", "DETH", "SPRD", "FLOW", "SETL", "SEED", "DRV", "VELS",
-     "", "", "", "", "", "", "", ""}};
+     "", "", "", "", "", "", "", ""},
+    {"TYPE", "TUNE", "PNCH", "DEC", "O1", "O2", "O3", "O4",
+     "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8",
+     "QNTY", "POL", "PULS", "SLEW", "MORPH", "LAYER", "MEM", "DIFF",
+     "TOPO", "INJ", "JUNC", "PICK", "PITCH", "RAIL", "QUAL", "BEHV"}};
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
@@ -147,7 +151,9 @@ const float SYN_DEF[NMACH][32] = {
     /* CONTOUR, SPALL, STRATA: RIFT's inits */
     {64.0f / 127.0f, 40.0f / 127.0f, 90.0f / 127.0f, 90.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 100.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f},
     {0.0f / 127.0f, 40.0f / 127.0f, 56.0f / 127.0f, 40.0f / 127.0f, 90.0f / 127.0f, 30.0f / 127.0f, 0.0f / 127.0f, 100.0f / 127.0f, 64.0f / 127.0f, 30.0f / 127.0f, 90.0f / 127.0f, 60.0f / 127.0f, 96.0f / 127.0f, 60.0f / 127.0f, 20.0f / 127.0f, 80.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f},
-    {0.0f / 127.0f, 64.0f / 127.0f, 80.0f / 127.0f, 70.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 100.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 8.0f / 127.0f, 127.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f}};
+    {0.0f / 127.0f, 64.0f / 127.0f, 80.0f / 127.0f, 70.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 100.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 8.0f / 127.0f, 127.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f},
+    /* JUNCTION: RIFT's init (KICK, QUAL ECO) */
+    {5.0f / 127.0f, 64.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 127.0f / 127.0f, 100.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 95.0f / 127.0f, 0.0f / 127.0f}};
 
 const float RATIO_C[] = {0.25f, 0.5f, 0.75f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_C = (int)(sizeof(RATIO_C) / sizeof(RATIO_C[0]));
@@ -221,6 +227,8 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
         orgVel = (int)std::lround(std::clamp(v, 0.0f, 1.0f) * 127.0f);
         if (mach == M_SPALL) spl = rift::spall::Voice((int)(seed & 15u));
         if (mach == M_STRATA) str = rift::strata::Voice((int)(seed & 15u));
+        if (mach == M_JUNCTION) jnc = rift::junction::Voice((int)(seed & 15u));
+        riftVel = std::clamp(v, 0.0f, 1.0f);
     }
     if (riftMachine(mach)) {
         fas.rest();
@@ -581,7 +589,10 @@ void Voice::riftBlock()
         siltOff = false;
     } else if (mach == M_LIGATURE)
         lig.block(q, fasBuf + 1);
-    else if (mach == M_CONTOUR || mach == M_SPALL || mach == M_STRATA) {
+    else if (mach == M_JUNCTION) {
+        jnc.block(q, riftTrig, note, riftVel, fasBuf + 1);
+        riftTrig = false;
+    } else if (mach == M_CONTOUR || mach == M_SPALL || mach == M_STRATA) {
         if (mach == M_CONTOUR) ctr.block(q, note, riftTrig, fasBuf + 1);
         else if (mach == M_SPALL) spl.block(q, note, riftTrig, fasBuf + 1);
         else str.block(q, note, riftTrig, orgVel, fasBuf + 1);
@@ -621,6 +632,7 @@ float Voice::sourceTick()
     case M_CONTOUR:
     case M_SPALL:
     case M_STRATA: return rift() * 1.4f;
+    case M_JUNCTION: return rift() * 1.2f;
     default: return fmTone();
     }
 }
