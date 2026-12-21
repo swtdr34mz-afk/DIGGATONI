@@ -4,7 +4,7 @@
  * knobs and measured with C0PYC4T's own analysis, so the two can be compared number by number.
  *   dn2match <steps.txt> <out.txt> [machine]
  * steps.txt: one step per line: index machine note velocity hold, then the 32 SYN knobs (0..1, -1: the machine's INIT)
- * out.txt:   index peakDb rmsDb f0 cents centroid attackMs decayMs releaseMs sustainDb, then 16 harmonics (dB)
+ * out.txt:   index peakDb rmsDb f0 cents centroid attackMs decayMs releaseMs sustainDb, then 16 harmonics and 31 third-octave bands (dB)
  * (built with -DDG_C0PYC4T=<path to C0PYC4T's core>; no JUCE) */
 #include "../dsp/Voice.h"
 #include "Copycat.h"
@@ -74,6 +74,8 @@ int main(int argc, char **argv)
             << a.decayMs << ' ' << a.releaseMs << ' ' << a.sustainDb;
         for (int h = 0; h < 16; ++h)
             out << ' ' << a.harm[(size_t)h];
+        for (int b = 0; b < cc::kBands; ++b)
+            out << ' ' << a.bands[(size_t)b];
         out << '\n';
         ++n;
     }

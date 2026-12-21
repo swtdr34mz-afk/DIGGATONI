@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
+#include <algorithm>
 #include "Params.h"
 #include <cmath>
 #include <cstdio>
@@ -204,6 +205,10 @@ std::string paramText(int p, float v, int machine)
         }
         if (machine == M_FASCIA && d.tp < 32) {
             if (const char *ch = rift::fascia::ctlText(d.tp, (int)std::lround(v * 127.0f))) return ch;
+        }
+        if (machine == M_FMDRUM && d.tp == 0) {   /* TUNE: semitones from the note */
+            std::snprintf(t, sizeof t, "%+d", std::clamp((int)std::lround(v * 127.0f) - 64, -60, 60));
+            return t;
         }
         if (machine == M_FMTONE && d.tp == 0) {
             std::snprintf(t, sizeof t, "%d", listIndex(v, 8) + 1);

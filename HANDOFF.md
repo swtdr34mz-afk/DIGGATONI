@@ -83,3 +83,18 @@
   - FM DRUM reference: DN2 nearly a sine (h2 -52), ours h2 dominant (+27 dB over h1).
   - SWARMER closest (harm dist 6.4 dB).
 - RIFT research notes worth reading for stock tables: /tmp/rift/docs (w5-tables, waverider-*, sharc-voice-path, data-sections).
+
+### First calibration pass (21.12.2026) - band distance to the DN2 (third-octave shape, dB; lower is better)
+| machine | before | after |
+|---|---|---|
+| FM TONE | 8.0 (centroid -1.9 oct) | 6.4 (+0.6 oct) |
+| WAVETONE | 5.3 | 2.2 |
+| FM DRUM | 11.8 | 4.3 |
+| SWARMER | 8.1 | 8.1 (untouched) |
+Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE x0.457, SWARMER x0.832, FM DRUM the reference).
+- FM TONE: index = 14.9*LEV^3 (A), 34.6*LEV^3 (B); algo 1 (index 0): B1 heard directly (x2.32), LEV B only shapes it. Fitted with tools: /tmp/m2/fit.py style coordinate descent (DG_TUNE env, built with -DDG_TUNE). Other algorithms: same index curves, their direct/enveloped outputs NOT yet checked (only 8 ALGO steps in the recording).
+- FM TONE ratios over CC: high-res parameters, the DN2 ignores most of their CC range (manual appendix C). At CC >= 3: C 1, A 1, B1 16, B2 16. export.py plays those and skips the ratio sweeps. SYN_DEF ratio A/B defaults fixed (were still on the old 24-step list).
+- WAVETONE: PRIM from the measured WAVE sweep (dsp/Dn2Prim.h, tools/dn2/prim_table.py; 128 frames x 7 band-limited copies, built once in Voice::prepare). TUNE 1/2 +-60 semitones (64 = note). RING: osc 2 modulates osc 1 (heard on LEV 1). SYNC: osc 2 restarts osc 1. NOISE GRAIN: CHAR thins (0 full); level 4*LEV^3.2.
+- FM DRUM: TUNE = semitones from the note (64 = note, +-60), shown as +n. Modulation index x0.3 and its decays x0.02 (the DN2's is a click). Open: A END > 0 on the DN2 leaves a steady partial near 2 kHz (A at ratio 16?), A RATIO is continuous on the DN2 (centroid 131 -> 1012 Hz over the CC range), FOLD.
+- RIFT levels are still the old guesses relative to the stock machines (FM TONE got 9 dB quieter): needs a RIFT recording.
+- Next: SWARMER (TUNE 100 % far off: DN2 a clean partial at 2 kHz, ours broadband), FM TONE other algorithms + HARM, FM DRUM A RATIO/END/FOLD, WAVETONE's broadband floor on the DN2 (-60 dB hiss/aliasing).

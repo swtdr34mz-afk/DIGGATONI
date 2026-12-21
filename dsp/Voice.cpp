@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include "Voice.h"
+#include "Dn2Prim.h"
+#include <vector>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace td
@@ -124,11 +128,11 @@ const char *const SYN_KNOB[NMACH][32] = {
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
-    {0.0f, 3.0f / 18.0f, 3.0f / 24.0f, 7.0f / 24.0f, 0.5f, 0.0f, 0.0f, 0.25f,
+    {0.0f, 3.0f / 18.0f, 3.0f / 35.0f, (3.0f * 36.0f + 7.0f) / 1295.0f, 0.5f, 0.0f, 0.0f, 0.25f,
      0.0f, 0.45f, 0.25f, 0.45f, 0.0f, 0.4f, 0.0f, 0.3f,
      0.0f, 1.0f, 1.0f, 0.25f, 0.0f, 1.0f, 1.0f, 0.0f,
      0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0.3f, 0.0f},
-    {0.3f, 0.25f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    {48.0f / 127.0f, 0.25f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
      0.3f, 0.0f, 3.0f / 24.0f, 0.3f, 0.3f, 0.0f, 7.0f / 24.0f, 0.0f,
      0.0f, 0.45f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
      0.0f, 0.25f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f},
@@ -162,8 +166,10 @@ const float RATIO_AB[] = {0.25f, 0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.25f, 2
                           4.75f, 5, 5.5f, 6, 6.5f, 7, 7.5f, 8, 8.5f, 9, 9.5f, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_AB = (int)(sizeof(RATIO_AB) / sizeof(RATIO_AB[0]));
 
+namespace { struct PrimBank; const PrimBank &primBank(); }
 void Voice::prepare(float sampleRate)
 {
+    (void)primBank();   /* built once, here, not on the first note */
     sr = sampleRate;
     dt = 1.0f / sr;
     on = false;
@@ -264,6 +270,16 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
 }
 
 /* ------------------------------------------------------------------------------------------- FM TONE --- */
+/* the modulation levels (LEV A / LEV B to the index, in radians): fitted to a Digitone II measured with C0PYC4T. The
+   DN2's index rises steeply with LEV (a hint at 25 %, C's fundamental gone near 75 %), and the B pair's far faster than A */
+static float TUNE[8] = {14.9f, 3.0f, 34.6f, 3.0f, 2.32f, 1.0f, 0.3f, 0.02f};
+#ifdef DG_TUNE
+static const bool tuneRead = [] {
+    if (const char *e = std::getenv("DG_TUNE"))
+        std::sscanf(e, "%f %f %f %f %f %f %f %f", &TUNE[0], &TUNE[1], &TUNE[2], &TUNE[3], &TUNE[4], &TUNE[5], &TUNE[6], &TUNE[7]);
+    return true;
+}();
+#endif
 float Voice::fmTone()
 {
     /* the operator envelopes: DELAY, ATTACK to full, DECAY to END, then END */
@@ -310,9 +326,10 @@ float Voice::fmTone()
     }
     const float h = bip(k[4]);
     const float semis = (note - 60.0f) / 12.0f;
-    const float ia = envA * k[11] * k[11] * 7.0f * std::exp2(-semis * k[28]);
-    const float ib1 = envB * k[15] * k[15] * 7.0f * std::exp2(-semis * k[29]);
-    const float ib2 = envB * k[15] * k[15] * 7.0f * std::exp2(-semis * k[30]);
+    const float la = TUNE[0] * std::pow(k[11], TUNE[1]), lb = TUNE[2] * std::pow(k[15], TUNE[3]);
+    const float ia = envA * la * std::exp2(-semis * k[28]);
+    const float ib1 = envB * lb * std::exp2(-semis * k[29]);
+    const float ib2 = envB * lb * std::exp2(-semis * k[30]);
     const float fbAmt = k[6] * k[6] * 2.2f * (fb[0] + fb[1]) * 0.5f;
     const int algo = listIndex(k[0], 8);
     auto op = [&](int i, float pm) { return shape(TWO_PI * (float)ph[i] + pm, h); };
@@ -323,7 +340,7 @@ float Voice::fmTone()
     case 0: {   /* A > C, B2 > B1 */
         const float a = op(1, 0.0f), b2 = op(3, fbAmt);
         const float b1 = op(2, b2 * ib2);
-        x = op(0, a * ia), y = b1 * gb, fbOut = b2;
+        x = op(0, a * ia), y = b1 * TUNE[4], fbOut = b2;   /* B1 heard directly (LEV B only shapes it) */
         break;
     }
     case 1: {   /* A > C < B1, B2 alone */
@@ -381,7 +398,8 @@ float Voice::fmTone()
 float Voice::fmDrum()
 {
     const float t = age;
-    const float f0 = 20.0f * std::exp2(k[0] * 8.0f) * std::exp2((note - 60.0f) / 12.0f);
+    /* TUNE in semitones around the note, as measured: 64 the note itself, 32 two and a half octaves down, 127 five up */
+    const float f0 = noteHz(note + std::clamp(k[0] * 127.0f - 64.0f, -60.0f, 60.0f));
     const float stim = 0.002f + 0.3f * k[1] * k[1];
     const float f = f0 * (1.0f + k[2] * k[2] * 10.0f * std::exp(-t / stim));
     const float ra = RATIO_AB[listIndex(k[10], NRATIO_AB)], rb = RATIO_AB[listIndex(k[14], NRATIO_AB)];
@@ -391,9 +409,9 @@ float Voice::fmDrum()
     for (int i = 0; i < 3; ++i)
         ph[i] -= std::floor(ph[i]);
     /* the modulators' decays (to their END) */
-    const float dA = 0.005f + 2.0f * k[8] * k[8], dB = 0.005f + 2.0f * k[12] * k[12];
+    const float dA = (0.005f + 2.0f * k[8] * k[8]) * TUNE[7], dB = (0.005f + 2.0f * k[12] * k[12]) * TUNE[7];
     const float eA = k[9] + (1.0f - k[9]) * std::exp(-t / dA), eB = k[13] + (1.0f - k[13]) * std::exp(-t / dB);
-    const float ia = eA * k[11] * k[11] * 9.0f, ib = eB * k[15] * k[15] * 9.0f;
+    const float ia = eA * k[11] * k[11] * 9.0f * TUNE[6], ib = eB * k[15] * k[15] * 9.0f * TUNE[6];
     const float hc = k[4], hab = k[5];
     const float fbAmt = k[6] * k[6] * 2.0f * (fb[0] + fb[1]) * 0.5f;
     float a = shape(TWO_PI * (float)ph[1] + fbAmt, hab), b = shape(TWO_PI * (float)ph[2], hab);
@@ -448,13 +466,93 @@ float Voice::fmDrum()
 }
 
 /* ------------------------------------------------------------------------------------------ WAVETONE --- */
+
+/* WAVETONE's PRIM table, rebuilt from the measured harmonics (Dn2Prim.h): one cycle per WAVE value, in seven
+   band-limited copies (64 harmonics down to 1); harmonics past the 32 measured follow the last ones' slope */
+namespace {
+struct PrimBank {
+    static constexpr int N = 512, NH = 64, LV = 7;
+    std::vector<float> d;
+    float *frame(int l, int w) { return &d[((size_t)l * 128 + (size_t)w) * (N + 1)]; }
+    const float *frame(int l, int w) const { return &d[((size_t)l * 128 + (size_t)w) * (N + 1)]; }
+    PrimBank()
+    {
+        d.assign((size_t)LV * 128 * (N + 1), 0.0f);
+        std::vector<double> amp((size_t)NH + 1, 0.0), sn((size_t)N * 2);
+        for (int w = 0; w < 128; ++w) {
+            const float *db = DN2_PRIM_DB[w];
+            for (int h = 1; h <= 32; ++h)
+                amp[(size_t)h] = db[h - 1] <= -89.0f ? 0.0 : std::pow(10.0, db[h - 1] / 20.0);
+            double sx = 0, sy = 0, sxx = 0, sxy = 0;
+            int c = 0;
+            for (int h = 17; h <= 32; ++h)
+                if (db[h - 1] > -80.0f) {
+                    const double x = std::log2((double)h), y = db[h - 1];
+                    sx += x, sy += y, sxx += x * x, sxy += x * y, ++c;
+                }
+            for (int h = 33; h <= NH; ++h) {
+                double y = -90.0;
+                if (c >= 4) {
+                    const double sl = std::min((c * sxy - sx * sy) / (c * sxx - sx * sx), -3.0), ic = (sy - sl * sx) / c;
+                    y = ic + sl * std::log2((double)h);
+                }
+                amp[(size_t)h] = y < -80.0 ? 0.0 : std::pow(10.0, y / 20.0);
+            }
+            double g = 1.0;
+            for (int l = 0; l < LV; ++l) {
+                float *f = frame(l, w);
+                const int hm = NH >> l;
+                double r2 = 0.0;
+                for (int i = 0; i < N; ++i) {
+                    double x = 0.0;
+                    const double ph = 2.0 * 3.14159265358979 * i / N;
+                    for (int h = 1; h <= hm; ++h)
+                        if (amp[(size_t)h] > 0.0)
+                            x += amp[(size_t)h] * std::sin(h * ph);
+                    f[i] = (float)x;
+                    r2 += x * x;
+                }
+                if (l == 0)   /* the level: a sine's (0.707 rms) at WAVE 0, then as measured */
+                    g = 0.70710678 * std::pow(10.0, DN2_PRIM_LEVEL[w] / 20.0) / std::max(1e-9, std::sqrt(r2 / N)) ;
+                for (int i = 0; i < N; ++i)
+                    f[i] = (float)(f[i] * g);
+                f[N] = f[0];
+            }
+        }
+    }
+    float read(float wav, float p, float dp) const
+    {
+        const float hAllowed = 0.45f / std::max(1e-7f, dp);
+        int l = 0;
+        while (l < LV - 1 && (float)(NH >> l) > hAllowed)
+            ++l;
+        const float wf = std::clamp(wav, 0.0f, 1.0f) * 127.0f;
+        const int w0 = std::min((int)wf, 126);
+        const float fw = wf - (float)w0;
+        const float x = (p - std::floor(p)) * (float)N;
+        const int i = std::min((int)x, N - 1);
+        const float fi = x - (float)i;
+        const float *a = frame(l, w0), *b = frame(l, w0 + 1);
+        const float va = a[i] + (a[i + 1] - a[i]) * fi, vb = b[i] + (b[i + 1] - b[i]) * fi;
+        return va + (vb - va) * fw;
+    }
+};
+const PrimBank &primBank()
+{
+    static const PrimBank bank;
+    return bank;
+}
+}
+
 float Voice::waveTone()
 {
     for (int i = 0; i < 2; ++i) {
         driftTo[i] += (noise() * 0.5f - driftTo[i] * 0.0005f) * 0.02f;
         drift[i] += (driftTo[i] * 25.0f * k[14] - drift[i]) * 0.0005f;
     }
-    const float t1 = std::round(bip(k[0]) * 24.0f) + bip(k[8]), t2 = std::round(bip(k[4]) * 24.0f) + bip(k[12]);
+    /* TUNE: semitones, 64 the note, +-60 (as measured) */
+    auto semis = [](float v) { return std::clamp(std::floor(v * 127.0f - 64.0f + 0.5f), -60.0f, 60.0f); };
+    const float t1 = semis(k[0]) + bip(k[8]), t2 = semis(k[4]) + bip(k[12]);
     const int mod = listIndex(k[10], 4);   /* OFF, RING, RING FIXED, SYNC */
     const float fq1 = noteHz(note + t1 + drift[0] / 100.0f);
     const float fq2 = mod == 2 ? noteHz(60.0f + t2) : noteHz(note + t2 + drift[1] / 100.0f);
@@ -462,23 +560,21 @@ float Voice::waveTone()
     float out = 0.0f;
     for (int os = 0; os < 2; ++os) {
         const float d1 = fq1 * dt * 0.5f, d2 = fq2 * dt * 0.5f;
-        ph[0] += (double)d1;
-        bool wrapped = false;
-        if (ph[0] >= 1.0) {
-            ph[0] -= 1.0;
-            wrapped = true;
-        }
+        /* HARD SYNC: oscillator 2 restarts oscillator 1 at the start of each of its cycles (TUNE 2 is then the pitch) */
         ph[1] += (double)d2;
-        if (mod == 3 && wrapped)
-            ph[1] = ph[0] * (double)(fq2 / fq1);
+        const bool wrapped = ph[1] >= 1.0;
         ph[1] -= std::floor(ph[1]);
+        ph[0] += (double)d1;
+        if (mod == 3 && wrapped)
+            ph[0] = ph[1] * (double)(fq1 / fq2);
+        ph[0] -= std::floor(ph[0]);
         auto osc = [&](int i, float wav, float pd, int table, float dp) {
             /* PD: the phase bent - the first half of the cycle faster or slower */
             float p = (float)ph[i];
             const float m = 0.5f - bip(pd) * 0.45f;
             p = p < m ? p * 0.5f / m : 0.5f + (p - m) * 0.5f / (1.0f - m);
             switch (table) {
-            case 0: return morph(wav, p, dp);
+            case 0: return primBank().read(wav, p, dp);   /* PRIM: as measured */
             case 1: {   /* HARMONICS: a sine with more and more of its overtones */
                 const float n = 1.0f + wav * 11.0f;
                 float s = 0.0f, g = 0.0f;
@@ -501,10 +597,10 @@ float Voice::waveTone()
             }
             }
         };
-        const float o1 = osc(0, k[1], k[2], listIndex(k[9], 4), d1);
-        float o2 = osc(1, k[5], k[6], listIndex(k[13], 4), d2);
-        if (mod == 1 || mod == 2)
-            o2 *= o1;
+        float o1 = osc(0, k[1], k[2], listIndex(k[9], 4), d1);
+        const float o2 = osc(1, k[5], k[6], listIndex(k[13], 4), d2);
+        if (mod == 1 || mod == 2)   /* RING: oscillator 2 modulates oscillator 1 (heard on LEV 1; LEV 2 is 2 dry) */
+            o1 *= o2;
         out += 0.5f * (o1 * k[3] + o2 * k[7]);
     }
     /* the noise part: attack, hold, decay; grains, tuned or sample & hold */
@@ -514,9 +610,9 @@ float Voice::waveTone()
     if (k[19] > 0.0f) {
         float n = noise();
         const int type = listIndex(k[22], 3);
-        if (type == 0) {   /* GRAIN: crackle, CHAR the density */
-            if (noise() * 0.5f + 0.5f > k[23] * k[23])
-                n *= 0.05f;
+        if (type == 0) {   /* GRAIN: CHAR thins it out, from full noise (0) to a few grains (127) - as measured */
+            if (noise() * 0.5f + 0.5f < k[23])
+                n *= 0.02f;
         } else if (type == 1) {   /* TUNED: a band on the note */
             float l, b, h;
             nf1.tick(n, std::tan(PI * std::min(noteHz(note) * std::exp2(k[23] * 4.0f - 1.0f), sr * 0.45f) / sr), 0.05f, l, b, h);
@@ -536,7 +632,7 @@ float Voice::waveTone()
             prevOut += (n - prevOut) * (1.0f - std::exp(-TWO_PI * hi / sr));
             n = prevOut;
         }
-        out += n * nEnv * k[19] * k[19];
+        out += n * nEnv * 4.0f * std::pow(k[19], 3.2f) * TUNE[5];   /* (level and curve as measured) */
     }
     return out;
 }
@@ -623,8 +719,9 @@ float Voice::sourceTick()
 {
     switch (mach) {
     case M_FMDRUM: return fmDrum();
-    case M_WAVETONE: return waveTone();
-    case M_SWARMER: return swarmer();
+    /* the stock machines' levels against each other, as measured (FM DRUM the reference) */
+    case M_WAVETONE: return waveTone() * 0.457f;
+    case M_SWARMER: return swarmer() * 0.832f;
     case M_FASCIA: return fascia();
     case M_SILT: return rift() * 1.2f;
     case M_LIGATURE: return rift() * 1.4f;
@@ -633,7 +730,7 @@ float Voice::sourceTick()
     case M_SPALL:
     case M_STRATA: return rift() * 1.4f;
     case M_JUNCTION: return rift() * 1.2f;
-    default: return fmTone();
+    default: return fmTone() * 0.35f;
     }
 }
 
