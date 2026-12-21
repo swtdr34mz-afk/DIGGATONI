@@ -30,6 +30,41 @@ namespace
 /* the colours: the print (white, the second functions in a warm sand), ONE glow for everything lit: tomato orange */
 const juce::Colour PRINT_W(0xffece8e2), MINT(0xffe8c8a0), GLOW(0xffff6a2c), GLOW_HOT(0xffffb487);
 const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xffffd9b8), CYAN = GLOW;
+/* the lights in the colours of the hardware manual's cover art: pink, teal, lime, ochre, violet, orange. Each light
+ * has its own place in the spectrum; now and then they glitch: for a few frames every light jumps to a random one of
+ * the six, then all of them move one colour on (glitch::tick, from the panel's timer; UI thread only) */
+namespace glitch
+{
+const juce::Colour PAL[6] = {juce::Colour(0xffe85fd6), juce::Colour(0xff3fdacf), juce::Colour(0xff8aec3c),
+                             juce::Colour(0xffeeae2c), juce::Colour(0xffa356ff), juce::Colour(0xffff7a42)};
+inline int shift = 0, burst = 0, ver = 0;
+inline uint32_t seed = 1;
+inline juce::Colour col(int slot)
+{
+    int k = slot + shift;
+    if (burst > 0) k += (int)((seed * 2654435761u + (uint32_t)slot * 40503u) >> 13) % 6;
+    return PAL[((k % 6) + 6) % 6];
+}
+inline juce::Colour hot(int slot) { return col(slot).interpolatedWith(juce::Colours::white, 0.45f); }
+inline bool tick()   /* 30 times a second: true when the colours changed */
+{
+    static juce::Random r(7);
+    if (burst > 0) {
+        --burst;
+        seed = (uint32_t)r.nextInt() | 1u;
+        if (burst == 0) shift = (shift + 1) % 6;
+        ++ver;
+        return true;
+    }
+    if (r.nextInt(100) == 0) {   /* (about every 3 seconds) */
+        burst = 3 + r.nextInt(5);
+        seed = (uint32_t)r.nextInt() | 1u;
+        ++ver;
+        return true;
+    }
+    return false;
+}
+} // namespace glitch
 constexpr float PRINT = 1.75f;   /* every legend's size, in one factor */
 float physScale(juce::Graphics &g) { return g.getInternalContext().getPhysicalPixelScaleFactor(); }
 void text(juce::Graphics &g, const juce::String &s, float cx, float cy, float size, juce::Colour c, bool bold = true, float w = 160.0f)
@@ -315,6 +350,7 @@ struct Panel::Key : juce::Component
     std::function<void()> onUp;
     juce::Image cache;
     float cacheLit = -1.0f, cacheScale = 0.0f, litNow = 0.0f;
+    juce::Colour cacheCol;
     bool down = false;
     Key(float cx, float cy, float bw, float bh, const juce::String &t, uint32_t sd, int ic = 0) : w(bw), h(bh), seed(sd), legend(t), icon(ic)
     {
@@ -326,7 +362,10 @@ struct Panel::Key : juce::Component
     {
         const float density = physScale(g);
         const float l = std::round(litNow * 10.0f) / 10.0f;
-        if (dfui::stale(cache, cacheScale, density) || l != cacheLit) {
+        if (grey || !icon)
+            colour = glitch::col((int)(seed % 6u));   /* (FUNC's cap, every key's light) */
+        if (dfui::stale(cache, cacheScale, density) || l != cacheLit || colour != cacheCol) {
+            cacheCol = colour;
             const float sc = dfui::madeAt(cache, cacheScale, density);
             cache = renderRectButton(w, h, seed, sc, icon ? juce::Colour(0xff202028) : colour, icon ? 0.0f : l * 0.35f, !grey);
             cacheLit = l;
@@ -355,8 +394,8 @@ struct Panel::Key : juce::Component
         const float s = h * 0.22f;
         juce::Colour c = PRINT_W;
         switch (icon) {
-        case 1: p.addEllipse(ctr.x - s, ctr.y - s, 2 * s, 2 * s); c = REC_RED; break;
-        case 2: p.addTriangle(ctr.x - s * 0.8f, ctr.y - s, ctr.x - s * 0.8f, ctr.y + s, ctr.x + s, ctr.y); c = PLAY_GREEN; break;
+        case 1: p.addEllipse(ctr.x - s, ctr.y - s, 2 * s, 2 * s); c = glitch::col((int)(seed % 6u)); break;
+        case 2: p.addTriangle(ctr.x - s * 0.8f, ctr.y - s, ctr.x - s * 0.8f, ctr.y + s, ctr.x + s, ctr.y); c = glitch::col((int)(seed % 6u)); break;
         case 3: p.addRoundedRectangle(ctr.x - s * 0.9f, ctr.y - s * 0.9f, 1.8f * s, 1.8f * s, 2.0f); c = PRINT_W; break;
         case 4: p.addRoundedRectangle(ctr.x - s * 1.2f, ctr.y - s * 0.6f, s * 1.4f, s * 0.9f, 2.0f);
                 p.addRoundedRectangle(ctr.x - s * 0.2f, ctr.y - s * 0.3f, s * 1.4f, s * 0.9f, 2.0f); c = PRINT_W; break;
@@ -451,6 +490,7 @@ struct Panel::StepKey : juce::Component
     float w = 69.0f, h = 95.0f;   /* 13.5 x 15.5 mm, as on the hardware */
     juce::Image cache;
     float cacheScale = 0.0f, cacheLit = -1.0f;
+    juce::Colour cacheCol;
     /* what it shows: 0 off, 1 trig, 2 trigless lock; the playhead; locks; latched */
     int kind = 0;
     bool play = false, locks = false, held = false, dim = false;
@@ -474,7 +514,9 @@ struct Panel::StepKey : juce::Component
     {
         const float density = physScale(g);
         const float l = play ? 1.0f : (kind ? 0.6f : 0.15f);
-        if (dfui::stale(cache, cacheScale, density) || l != cacheLit) {
+        const juce::Colour GLOW = glitch::col(i), GLOW_HOT = glitch::hot(i);   /* (each step its own colour) */
+        if (dfui::stale(cache, cacheScale, density) || l != cacheLit || GLOW != cacheCol) {
+            cacheCol = GLOW;
             const float sc = dfui::madeAt(cache, cacheScale, density);
             cache = renderRectButton(w, h, seed, sc, GLOW, l * 0.3f, true);
             cacheScale = sc;
@@ -1217,6 +1259,12 @@ bool Panel::keyPressed(const juce::KeyPress &k)
 
 void Panel::poll()
 {
+    if (glitch::tick()) {
+        for (auto *st : steps) st->repaint();
+        for (auto *k : keys)
+            if (k->grey || k->litNow > 0.01f || k->icon == 1 || k->icon == 2) k->repaint();
+        repaint(juce::Rectangle<int>((int)L::LED_X[0] - 12, (int)L::LED_Y[0] - 12, (int)(L::LED_X[3] - L::LED_X[0]) + 24, (int)(L::LED_Y[1] - L::LED_Y[0]) + 24));
+    }
     auto &e = proc.engine();
     const auto &ts = e.pat[e.patIndex.load()].t[sel()];
     const int now = e.stepNow[sel()].load();
@@ -1398,6 +1446,7 @@ void Panel::paint(juce::Graphics &g)
         const bool has = i < pages;
         g.setColour(juce::Colour(0xff1a0c08));
         g.fillEllipse(r.expanded(1.2f));
+        const juce::Colour GLOW = glitch::col(i);
         if (on) { g.setColour(GLOW.withAlpha(0.25f)); g.fillEllipse(r.expanded(3.5f)); }
         g.setColour(on ? GLOW : (has ? GLOW.withMultipliedBrightness(0.45f) : GLOW.withMultipliedBrightness(0.12f)));
         g.fillEllipse(r);
