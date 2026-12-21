@@ -375,12 +375,12 @@ float Voice::waveTone()
     }
     const float t1 = std::round(bip(k[0]) * 24.0f) + bip(k[8]), t2 = std::round(bip(k[4]) * 24.0f) + bip(k[12]);
     const int mod = listIndex(k[10], 4);   /* OFF, RING, RING FIXED, SYNC */
-    const float f1 = noteHz(note + t1 + drift[0] / 100.0f);
-    const float f2 = mod == 2 ? noteHz(60.0f + t2) : noteHz(note + t2 + drift[1] / 100.0f);
+    const float fq1 = noteHz(note + t1 + drift[0] / 100.0f);
+    const float fq2 = mod == 2 ? noteHz(60.0f + t2) : noteHz(note + t2 + drift[1] / 100.0f);
     /* two times over-sampled: the warped shapes have edges */
     float out = 0.0f;
     for (int os = 0; os < 2; ++os) {
-        const float d1 = f1 * dt * 0.5f, d2 = f2 * dt * 0.5f;
+        const float d1 = fq1 * dt * 0.5f, d2 = fq2 * dt * 0.5f;
         ph[0] += (double)d1;
         bool wrapped = false;
         if (ph[0] >= 1.0) {
@@ -389,7 +389,7 @@ float Voice::waveTone()
         }
         ph[1] += (double)d2;
         if (mod == 3 && wrapped)
-            ph[1] = ph[0] * (double)(f2 / f1);
+            ph[1] = ph[0] * (double)(fq2 / fq1);
         ph[1] -= std::floor(ph[1]);
         auto osc = [&](int i, float wav, float pd, int table, float dp) {
             /* PD: the phase bent - the first half of the cycle faster or slower */
@@ -595,7 +595,7 @@ void Voice::render(float *L, float *R, int n)
     const bool odPost = v[VP_X_ODRT] > 0.5f, srrPost = v[VP_X_SRRT] > 0.5f;
     const float srrStep = 1.0f + v[VP_X_SRR] * v[VP_X_SRR] * 63.0f;
     const float bits = v[VP_X_BR] < 0.005f ? 0.0f : std::exp2(16.0f - 15.0f * v[VP_X_BR]);
-    const float vol = std::pow(v[VP_VOL] / 0.79f, 2.0f) * (0.25f + 0.75f * vel);
+    const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * (0.25f + 0.75f * vel);   /* (headroom: sixteen tracks share the mix) */
     for (int i = 0; i < n; ++i) {
         float x = sourceTick();
         age += dt;

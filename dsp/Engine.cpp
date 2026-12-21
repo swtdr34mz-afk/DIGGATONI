@@ -1,0 +1,760 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
+#include "Engine.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <sstream>
+
+namespace td
+{
+const uint8_t PCT_VALUES[21] = {1, 2, 4, 6, 9, 13, 19, 25, 33, 41, 50, 59, 67, 75, 81, 87, 91, 94, 96, 98, 99};
+const float SPEED_VALUES[7] = {0.125f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
+const uint8_t RTR_RATES[17] = {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80};
+const char *const COND_NAME[NCOND] = {"---", "%", "FILL", "!FILL", "PRE", "!PRE", "NEI", "!NEI", "1ST", "!1ST", "A:B", "FIL%", ">=", "<"};
+
+std::string condText(uint8_t cond, uint8_t a, uint8_t b)
+{
+    char t[16];
+    switch (cond) {
+    case C_PCT: std::snprintf(t, sizeof t, "%d%%", PCT_VALUES[std::min<int>(a, 20)]); return t;
+    case C_FILLPCT: std::snprintf(t, sizeof t, "F%d%%", PCT_VALUES[std::min<int>(a, 20)]); return t;
+    case C_AB: std::snprintf(t, sizeof t, "%d:%d", std::max(1, (int)a), std::max(2, (int)b)); return t;
+    case C_GE: std::snprintf(t, sizeof t, ">=%d", std::max(1, (int)a)); return t;
+    case C_LT: std::snprintf(t, sizeof t, "<%d", std::max(1, (int)a)); return t;
+    default: return cond < NCOND ? COND_NAME[cond] : "---";
+    }
+}
+
+bool Step::hasLock(int p) const
+{
+    for (const auto &l : lock)
+        if (l.p == p)
+            return true;
+    return false;
+}
+float Step::lockOr(int p, float def) const
+{
+    for (const auto &l : lock)
+        if (l.p == p)
+            return l.v;
+    return def;
+}
+bool Step::setLock(int p, float v)
+{
+    for (auto &l : lock)
+        if (l.p == p) {
+            l.v = v;
+            return true;
+        }
+    for (auto &l : lock)
+        if (l.p == 255) {
+            l.p = (uint8_t)p, l.v = v;
+            return true;
+        }
+    return false;
+}
+void Step::clearLock(int p)
+{
+    for (auto &l : lock)
+        if (l.p == p)
+            l.p = 255;
+}
+bool Pattern::empty() const
+{
+    for (const auto &ts : t)
+        for (const auto &s : ts.s)
+            if (s.type != TRIG_NONE)
+                return false;
+    return true;
+}
+void euclid(TrackSeq &ts, int pulses, int steps, int rotate)
+{
+    steps = std::max(1, std::min(steps, NSTEP));
+    pulses = std::max(0, std::min(pulses, steps));
+    ts.length = (uint8_t)steps;
+    for (int i = 0; i < steps; ++i) {
+        const int j = ((i - rotate) % steps + steps) % steps;
+        const bool on = pulses > 0 && (j * pulses) % steps < pulses;
+        Step &s = ts.s[i];
+        if (on && s.type == TRIG_NONE)
+            s.type = TRIG_NOTE;
+        if (!on && s.type == TRIG_NOTE)
+            s.type = TRIG_NONE;
+    }
+}
+
+/* one line per track that differs from new ("T 3 16 4") and per set step ("S 3 0 1 0 255 60 ..." then "p:v" locks) */
+std::string patternText(const Pattern &p)
+{
+    std::ostringstream o;
+    for (int t = 0; t < NTR; ++t) {
+        const TrackSeq &ts = p.t[t];
+        if (ts.length != 16 || ts.speed != 4)
+            o << "T " << t << ' ' << (int)ts.length << ' ' << (int)ts.speed << '\n';
+        for (int i = 0; i < NSTEP; ++i) {
+            const Step &s = ts.s[i];
+            bool locks = false;
+            for (const auto &l : s.lock)
+                locks = locks || l.p != 255;
+            if (s.type == TRIG_NONE && !locks)
+                continue;
+            o << "S " << t << ' ' << i << ' ' << (int)s.type << ' ' << (int)s.accent << ' ' << (int)s.vel << ' ' << (int)s.note << ' ' << (int)s.len << ' '
+              << (int)s.micro << ' ' << (int)s.retrig << ' ' << (int)s.rtrRate << ' ' << (int)s.rtrLen << ' ' << (int)s.rtrVel << ' ' << (int)s.cond << ' '
+              << (int)s.condA << ' ' << (int)s.condB << ' ' << (int)s.mute << ' ' << (int)s.slide << ' ' << (int)s.swing;
+            for (const auto &l : s.lock)
+                if (l.p != 255)
+                    o << ' ' << (int)l.p << ':' << l.v;
+            o << '\n';
+        }
+    }
+    return o.str();
+}
+
+bool patternFromText(const std::string &str, Pattern &p)
+{
+    p.clear();
+    std::istringstream in(str);
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::string tag;
+        ls >> tag;
+        if (tag == "T") {
+            int t, len, spd;
+            if (!(ls >> t >> len >> spd) || t < 0 || t >= NTR)
+                continue;
+            p.t[t].length = (uint8_t)std::clamp(len, 1, NSTEP);
+            p.t[t].speed = (uint8_t)std::clamp(spd, 0, 6);
+        } else if (tag == "S") {
+            int v[18];
+            for (int &x : v)
+                if (!(ls >> x))
+                    return false;
+            if (v[0] < 0 || v[0] >= NTR || v[1] < 0 || v[1] >= NSTEP)
+                continue;
+            Step &s = p.t[v[0]].s[v[1]];
+            s.type = (uint8_t)std::clamp(v[2], 0, 2), s.accent = (uint8_t)(v[3] != 0), s.vel = (uint8_t)std::clamp(v[4], 0, 255);
+            s.note = (uint8_t)std::clamp(v[5], 0, 255), s.len = (uint8_t)std::clamp(v[6], 0, 255), s.micro = (int8_t)std::clamp(v[7], -23, 23);
+            s.retrig = (uint8_t)(v[8] != 0), s.rtrRate = (uint8_t)std::clamp(v[9], 0, 16), s.rtrLen = (uint8_t)std::clamp(v[10], 1, 255);
+            s.rtrVel = (int8_t)std::clamp(v[11], -127, 127), s.cond = (uint8_t)std::clamp(v[12], 0, NCOND - 1);
+            s.condA = (uint8_t)std::clamp(v[13], 0, 255), s.condB = (uint8_t)std::clamp(v[14], 0, 255);
+            s.mute = (uint8_t)(v[15] != 0), s.slide = (uint8_t)(v[16] != 0), s.swing = (uint8_t)(v[17] != 0);
+            std::string lk;
+            while (ls >> lk) {
+                const auto c = lk.find(':');
+                if (c == std::string::npos)
+                    continue;
+                const int pp = std::atoi(lk.substr(0, c).c_str());
+                const float vv = (float)std::atof(lk.substr(c + 1).c_str());
+                if (pp >= 0 && pp < NLOCKABLE && std::isfinite(vv))
+                    s.setLock(pp, std::clamp(vv, 0.0f, 1.0f));
+            }
+        }
+    }
+    return true;
+}
+
+namespace
+{
+constexpr float PI = 3.14159265358979f, TWO_PI = 6.28318530718f;
+constexpr int CHUNK = 32;
+const float NaN = std::numeric_limits<float>::quiet_NaN();
+inline float clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
+inline float bip(float x) { return x * 2.0f - 1.0f; }
+inline float envT(float x) { return x < 0.003f ? 0.0f : 0.001f * std::pow(8000.0f, x); }
+inline float freqKnob(float x) { return 20.0f * std::pow(1000.0f, x); }
+inline float lpA(float hz, float sr) { return 1.0f - std::exp(-TWO_PI * std::min(hz, sr * 0.45f) / sr); }
+float lfoWave(int w, float ph, float &rnd)
+{
+    switch (w) {
+    case W_TRI: return ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
+    case W_SIN: return std::sin(TWO_PI * ph);
+    case W_SQR: return ph < 0.5f ? 1.0f : -1.0f;
+    case W_SAW: return 1.0f - 2.0f * ph;
+    case W_EXP: return std::exp(-ph * 5.0f) * 2.0f - 1.0f;
+    case W_RMP: return 2.0f * ph - 1.0f;
+    default: return rnd;
+    }
+}
+} // namespace
+
+Engine::Engine()
+{
+    const auto &ps = params();
+    param.resize(ps.size());
+    for (size_t i = 0; i < ps.size(); ++i)
+        param[i] = ps[i].def;
+    for (int t = 0; t < NTR; ++t) {
+        stepNow[t].store(-1);
+        level[t].store(0.0f);
+        lastK[t] = rtK[t] = startK[t] = -1;
+        for (float &l : lockNow[t])
+            l = NaN;
+    }
+    for (auto &s : voice)
+        for (float &l : s.lock)
+            l = NaN;
+}
+
+void Engine::prepare(float sampleRate)
+{
+    sr = sampleRate;
+    for (auto &s : voice)
+        s.v.prepare(sr);
+    dlyL.assign((size_t)(sr * 8.5f), 0.0f), dlyR.assign(dlyL.size(), 0.0f);
+    chL.assign((size_t)(sr * 0.06f), 0.0f), chR.assign(chL.size(), 0.0f);
+    preB.assign((size_t)(sr * 0.55f), 0.0f);
+    static const int combs[8] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
+    static const int aps[4] = {556, 441, 341, 225};
+    for (int i = 0; i < 8; ++i)
+        rv[i].b.assign((size_t)(combs[i] * sr / 44100.0f * 1.3f) + (i & 1) * 23, 0.0f), rv[i].w = 0, rv[i].lp = 0.0f;
+    for (int i = 0; i < 4; ++i)
+        ap[i].assign((size_t)(aps[i] * sr / 44100.0f), 0.0f), apW[i] = 0;
+    for (int c = 0; c < 2; ++c)
+        bD[c].assign(CHUNK, 0.0f), bR[c].assign(CHUNK, 0.0f), bC[c].assign(CHUNK, 0.0f), bV[c].assign(CHUNK, 0.0f);
+    dlyW = chW = preW = 0;
+    idleSamples = 0;
+}
+
+void Engine::setMachine(int track, int machine)
+{
+    machine = std::clamp(machine, 0, NMACH - 1);
+    param[(size_t)pidx(track, TP_MACH)] = choiceValue(machine, NMACH);
+    for (int k = 0; k < 32; ++k)
+        param[(size_t)pidx(track, TP_SYN0 + k)] = SYN_DEF[machine][k];
+}
+
+/* ------------------------------------------------------------------------------------------- the sequencer --- */
+bool Engine::condTrue(int track, const Step &s, long k)
+{
+    const int len = std::max<int>(1, pat[patIndex.load()].t[track].length);
+    const long loop = (long)std::floor((double)k / len) - (long)std::floor((double)startK[track] / len);
+    bool r = true, self = true;
+    switch (s.cond) {
+    case C_PCT: r = rand01() * 100.0f < (float)PCT_VALUES[std::min<int>(s.condA, 20)]; break;
+    case C_FILL: r = fill.load(); break;
+    case C_NFILL: r = !fill.load(); break;
+    case C_PRE: r = lastCond[track]; self = false; break;
+    case C_NPRE: r = !lastCond[track]; self = false; break;
+    case C_NEI: r = track > 0 && lastCond[track - 1]; self = false; break;
+    case C_NNEI: r = !(track > 0 && lastCond[track - 1]); self = false; break;
+    case C_1ST: r = loop == 0; break;
+    case C_N1ST: r = loop != 0; break;
+    case C_AB: {
+        const int b = std::max(2, (int)s.condB), a = std::max(1, std::min((int)s.condA, b));
+        r = (int)(loop % b) == a - 1;
+        break;
+    }
+    case C_FILLPCT: r = fill.load() && rand01() * 100.0f < (float)PCT_VALUES[std::min<int>(s.condA, 20)]; break;
+    case C_GE: r = loop >= std::max(1, (int)s.condA) - 1; break;
+    case C_LT: r = loop < std::max(1, (int)s.condA) - 1; break;
+    default: self = s.cond != C_NONE; break;
+    }
+    if (self && s.cond != C_NONE)
+        lastCond[track] = r;
+    return r;
+}
+
+void Engine::schedule(int n, const Transport &tr)
+{
+    evs.clear();
+    if (!tr.playing) {
+        if (wasPlaying)
+            for (auto &s : voice)
+                if (s.gateLeft >= 0.0f)
+                    s.gateLeft = 0.0f;   /* (stopped: the sequencer's notes end) */
+        wasPlaying = false;
+        for (auto &s : stepNow)
+            s.store(-1);
+        return;
+    }
+    const Pattern &P = pat[patIndex.load()];
+    const double bps = tr.bpm / 60.0 / sr;
+    const double p0 = tr.ppq, p1 = tr.ppq + bps * n;
+    const float swing = 0.5f + gp(G_SWING) * 0.3f;
+    for (int t = 0; t < NTR; ++t) {
+        const TrackSeq &ts = P.t[t];
+        const int len = std::max<int>(1, ts.length);
+        const double stepLen = 0.25 / SPEED_VALUES[std::min<int>(ts.speed, 6)];
+        if (!wasPlaying) {
+            startK[t] = (long)std::floor(p0 / stepLen + 1.0e-9);
+            lastCond[t] = false;
+            rtOk[t] = false;
+        }
+        const long kNow = (long)std::floor(p0 / stepLen + 1.0e-9);
+        stepNow[t].store((int)(((kNow % len) + len) % len));
+        const long ka = (long)std::floor(p0 / stepLen) - 2, kb = (long)std::floor(p1 / stepLen) + 1;
+        for (long k = ka; k <= kb; ++k) {
+            const int i = (int)(((k % len) + len) % len);
+            const Step &s = ts.s[i];
+            if (s.type == TRIG_NONE)
+                continue;
+            double tm = (double)k * stepLen + (double)s.micro / 24.0 * stepLen;
+            if ((k & 1) && s.swing)
+                tm += (swing - 0.5) * 2.0 * stepLen;
+            if (tm >= p0 && tm < p1)
+                evs.push_back({(int)((tm - p0) / bps), t, i, k, 1.0f, false});
+            if (s.type == TRIG_NOTE && s.retrig) {
+                const double every = 4.0 / RTR_RATES[std::min<int>(s.rtrRate, 16)];
+                const double span = std::max(1, (int)s.rtrLen) * 0.25 * stepLen;
+                for (int j = 1; j < 512 && j * every < span; ++j) {
+                    const double tj = tm + j * every;
+                    if (tj >= p1)
+                        break;
+                    if (tj < p0)
+                        continue;
+                    const float curve = 1.0f + (float)s.rtrVel / 127.0f * (float)(j * every / span);
+                    evs.push_back({(int)((tj - p0) / bps), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
+                }
+            }
+        }
+    }
+    wasPlaying = true;
+    std::stable_sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.pos < b.pos; });
+}
+
+void Engine::fire(int track, int stepI, long k, float curve, bool retrig)
+{
+    const Step &s = pat[patIndex.load()].t[track].s[stepI];
+    if (muteMask.load() & (1u << track))
+        return;
+    if (retrig) {
+        if (!(rtOk[track] && rtK[track] == k))
+            return;
+    } else {
+        lastK[track] = k;
+        const bool ok = condTrue(track, s, k);
+        rtOk[track] = ok, rtK[track] = k;
+        if (!ok)
+            return;
+    }
+    if (s.mute)
+        return;
+    if (s.type == TRIG_LOCK) {
+        for (float &l : lockNow[track])
+            l = NaN;
+        for (const auto &l : s.lock)
+            if (l.p < NLOCKABLE)
+                lockNow[track][l.p] = l.v;
+        for (auto &sl : voice)
+            if (sl.v.active() && sl.track == track)
+                std::memcpy(sl.lock, lockNow[track], sizeof sl.lock);
+        if (s.slide && !retrig)
+            startSlide(track, stepI);
+        return;
+    }
+    float vel = s.vel == 255 ? tp(track, TP_T_VEL) : (float)s.vel / 127.0f;
+    if (retrig)
+        vel *= curve;
+    if (s.accent)
+        vel *= 1.0f + gp(G_ACCENT) * 0.6f;
+    const int note = s.note == 255 ? (int)std::lround(tp(track, TP_T_NOTE) * 127.0f) : (int)s.note;
+    const float lenIdx = s.len == 255 ? tp(track, TP_T_LEN) : (float)s.len / 127.0f;
+    const double stepLen = 0.25 / SPEED_VALUES[std::min<int>(pat[patIndex.load()].t[track].speed, 6)];
+    /* LEN: 1/8 step .. 128 steps (the top: as long as 128 steps, "INF" in all but name) */
+    const float lenSec = (float)(0.125 * std::pow(2.0, lenIdx * 10.0) * stepLen * 60.0 / lastBpm);
+    start(track, note, std::min(1.0f, vel), lenSec, &s);
+    if (s.slide && !retrig)
+        startSlide(track, stepI);
+}
+
+void Engine::startSlide(int track, int stepI)
+{
+    const TrackSeq &ts = pat[patIndex.load()].t[track];
+    const int len = std::max<int>(1, ts.length);
+    int d = 1;
+    for (; d < len; ++d)
+        if (ts.s[(stepI + d) % len].type != TRIG_NONE)
+            break;
+    const Step &nx = ts.s[(stepI + d) % len];
+    const double stepLen = 0.25 / SPEED_VALUES[std::min<int>(ts.speed, 6)];
+    for (auto &sl : voice) {
+        if (!sl.v.active() || sl.track != track)
+            continue;
+        sl.slDur = (float)(d * stepLen * 60.0 / lastBpm);
+        sl.slT = 0.0f;
+        bool any = false;
+        for (int p = 0; p < NLOCKABLE; ++p) {
+            const float base = tp(track, p);
+            const float a = std::isnan(sl.lock[p]) ? base : sl.lock[p];
+            const float b = nx.lockOr(p, base);
+            sl.slOn[p] = std::fabs(a - b) > 1.0e-6f;
+            sl.slA[p] = a, sl.slB[p] = b;
+            any = any || sl.slOn[p];
+        }
+        if (!any)
+            sl.slDur = 0.0f;
+    }
+}
+
+/* ------------------------------------------------------------------------------------------- the voices --- */
+int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
+{
+    const bool mono = tp(track, TP_POLY) < 0.5f;
+    int vi = -1;
+    if (mono)
+        for (int i = 0; i < NVOICE; ++i)
+            if (voice[i].v.active() && voice[i].track == track)
+                vi = i;
+    /* MONO with portamento, the note still held: glide to the new note, no new attack */
+    if (vi >= 0 && voice[vi].v.gated() && tp(track, TP_PORT) > 0.003f) {
+        Slot &sl = voice[vi];
+        sl.glideFrom = sl.v.note, sl.glideTo = (float)note, sl.glideT = 0.0f, sl.glideDur = envT(tp(track, TP_PORT));
+        sl.key = note, sl.gateLeft = lenSec > 0.0f ? lenSec : -1.0f;
+        if (s) {
+            for (float &l : sl.lock)
+                l = NaN;
+            for (const auto &l : s->lock)
+                if (l.p < NLOCKABLE)
+                    sl.lock[l.p] = l.v;
+        }
+        return vi;
+    }
+    if (vi < 0) {
+        for (int i = 0; i < NVOICE && vi < 0; ++i)
+            if (!voice[i].v.active())
+                vi = i;
+        if (vi < 0) {   /* all busy: the oldest released one, else the oldest */
+            uint32_t best = UINT32_MAX;
+            for (int pass = 0; pass < 2 && vi < 0; ++pass)
+                for (int i = 0; i < NVOICE; ++i)
+                    if ((pass == 1 || !voice[i].v.gated()) && voice[i].order < best)
+                        best = voice[i].order, vi = i;
+        }
+    }
+    Slot &sl = voice[vi];
+    sl.track = track, sl.key = note, sl.order = ++order;
+    sl.gateLeft = lenSec > 0.0f ? lenSec : -1.0f;
+    sl.slDur = 0.0f;
+    sl.glideDur = 0.0f, sl.glideTo = (float)note;
+    for (float &l : sl.lock)
+        l = NaN;
+    if (s) {
+        for (float &l : lockNow[track])
+            l = NaN;
+        for (const auto &l : s->lock)
+            if (l.p < NLOCKABLE)
+                lockNow[track][l.p] = sl.lock[l.p] = l.v;
+    }
+    for (int l = 0; l < 3; ++l) {
+        const int b = TP_L1 + l * 8;
+        sl.lfoPh[l] = tp(track, b + L_SPH);
+        const float f = bip(tp(track, b + L_FAD));
+        sl.lfoFade[l] = f < 0.0f ? 0.0f : 1.0f;
+        sl.lfoDone[l] = false;
+        float r = 0.0f;
+        sl.lfoHeld[l] = lfoWave(choiceIndex(tp(track, b + L_WAV), NWAV), freeLfoPh[track][l], r);
+    }
+    float k[NLOCKABLE];
+    knobsFor(sl, k, 0.0f);
+    sl.v.start(machineOf(track), choiceIndex(tp(track, TP_FMACH), NFMACH), k, (float)note, vel, (uint32_t)(order * 2654435761u + 1u));
+    flash.fetch_or(1u << track);
+    idleSamples = 0;
+    return vi;
+}
+
+void Engine::noteOn(int track, int note, float vel)
+{
+    if (track < 0 || track >= NTR)
+        return;
+    start(track, note, vel, -1.0f, nullptr);
+}
+
+void Engine::noteOff(int track, int note)
+{
+    for (auto &sl : voice)
+        if (sl.v.active() && sl.track == track && sl.key == note && sl.gateLeft < 0.0f)
+            sl.v.release();
+}
+
+void Engine::allNotesOff()
+{
+    for (auto &sl : voice)
+        if (sl.v.active())
+            sl.v.release();
+}
+
+void Engine::panic()
+{
+    for (auto &sl : voice)
+        sl.v.prepare(sr);
+    for (auto *b : {&dlyL, &dlyR, &chL, &chR, &preB})
+        std::fill(b->begin(), b->end(), 0.0f);
+    for (auto &c : rv)
+        std::fill(c.b.begin(), c.b.end(), 0.0f), c.lp = 0.0f;
+    for (auto &a : ap)
+        std::fill(a.begin(), a.end(), 0.0f);
+    dlyHL = dlyHR = dlyLL = dlyLR = 0.0f;
+    cmpEnv = 0.0f, dcL = dcR = dcXL = dcXR = 0.0f, limGain = 1.0f;
+}
+
+/* a voice's knobs now: the track's, its locks (and slides), its LFOs */
+void Engine::knobsFor(Slot &sl, float *k, float sec)
+{
+    const int t = sl.track;
+    if (sl.slDur > 0.0f) {
+        sl.slT += sec;
+        const float a = std::min(1.0f, sl.slT / sl.slDur);
+        for (int p = 0; p < NLOCKABLE; ++p)
+            if (sl.slOn[p])
+                sl.lock[p] = sl.slA[p] + (sl.slB[p] - sl.slA[p]) * a;
+        if (a >= 1.0f)
+            sl.slDur = 0.0f;
+    }
+    for (int p = 0; p < NLOCKABLE; ++p)
+        k[p] = std::isnan(sl.lock[p]) ? tp(t, p) : sl.lock[p];
+    const double bpm = lastBpm;
+    for (int l = 0; l < 3; ++l) {
+        const int b = TP_L1 + l * 8;
+        const int dst = choiceIndex(tp(t, b + L_DST), NLFODST + 1);
+        const float dep = bip(k[b + L_DEP]);
+        if (dst == 0 || std::fabs(dep) < 1.0e-4f)
+            continue;
+        const int mode = choiceIndex(tp(t, b + L_MOD), NLMODE), wav = choiceIndex(tp(t, b + L_WAV), NWAV);
+        float val;
+        if (mode == LM_FREE) {
+            float r = lfoRnd[t][l];
+            val = lfoWave(wav, freeLfoPh[t][l], r);
+        } else {
+            const float spd = bip(k[b + L_SPD]) * 64.0f;
+            const float mult = std::exp2((float)choiceIndex(tp(t, b + L_MUL), 12));
+            const float hz = spd * mult / 128.0f * (float)bpm / 240.0f;
+            if (!sl.lfoDone[l]) {
+                sl.lfoPh[l] += hz * sec;
+                const float lim = mode == LM_HALF ? 0.5f : 1.0f;
+                if ((mode == LM_ONE || mode == LM_HALF) && std::fabs(sl.lfoPh[l] - tp(t, b + L_SPH)) >= lim)
+                    sl.lfoDone[l] = true;
+                sl.lfoPh[l] -= std::floor(sl.lfoPh[l]);
+            }
+            float r = lfoRnd[t][l];
+            val = mode == LM_HOLD ? sl.lfoHeld[l] : lfoWave(wav, sl.lfoPh[l], r);
+            /* FADE: negative fades in, positive fades out (over up to 8 s) */
+            const float f = bip(tp(t, b + L_FAD));
+            if (std::fabs(f) > 0.01f) {
+                const float tt = std::fabs(f) * 8.0f;
+                sl.lfoFade[l] = f < 0.0f ? std::min(1.0f, sl.lfoFade[l] + sec / tt) : std::max(0.0f, sl.lfoFade[l] - sec / tt);
+                val *= sl.lfoFade[l];
+            }
+        }
+        k[dst - 1] = clamp01(k[dst - 1] + val * dep * 0.5f);
+    }
+}
+
+void Engine::process(float *L, float *R, int n, const Transport &tr)
+{
+    lastBpm = std::max(20.0, tr.bpm);
+    schedule(n, tr);
+    std::memset(L, 0, sizeof(float) * (size_t)n);
+    std::memset(R, 0, sizeof(float) * (size_t)n);
+    size_t ei = 0;
+    float vL[CHUNK], vR[CHUNK];
+    float trackPeak[NTR] = {};
+    for (int pos = 0; pos < n;) {
+        while (ei < evs.size() && evs[ei].pos <= pos) {
+            fire(evs[ei].track, evs[ei].step, evs[ei].k, evs[ei].curve, evs[ei].retrig);
+            ++ei;
+        }
+        int c = std::min(CHUNK, n - pos);
+        if (ei < evs.size())
+            c = std::max(1, std::min(c, evs[ei].pos - pos));
+        const float sec = (float)c / sr;
+        /* the free-running LFOs (one phase per track and LFO) */
+        for (int t = 0; t < NTR; ++t)
+            for (int l = 0; l < 3; ++l) {
+                const int b = TP_L1 + l * 8;
+                const float spd = bip(tp(t, b + L_SPD)) * 64.0f, mult = std::exp2((float)choiceIndex(tp(t, b + L_MUL), 12));
+                float &ph = freeLfoPh[t][l];
+                ph += spd * mult / 128.0f * (float)lastBpm / 240.0f * sec;
+                if (ph >= 1.0f || ph < 0.0f) {
+                    ph -= std::floor(ph);
+                    lfoSeed = lfoSeed * 1664525u + 1013904223u;
+                    lfoRnd[t][l] = (float)(int32_t)lfoSeed / 2147483648.0f;
+                }
+            }
+        for (int ch = 0; ch < 2; ++ch) {
+            std::fill(bD[ch].begin(), bD[ch].begin() + c, 0.0f);
+            std::fill(bR[ch].begin(), bR[ch].begin() + c, 0.0f);
+            std::fill(bC[ch].begin(), bC[ch].begin() + c, 0.0f);
+        }
+        bool any = false;
+        for (auto &sl : voice) {
+            if (!sl.v.active())
+                continue;
+            any = true;
+            float k[NLOCKABLE];
+            knobsFor(sl, k, sec);
+            if (sl.glideDur > 0.0f) {
+                sl.glideT += sec;
+                const float a = std::min(1.0f, sl.glideT / sl.glideDur);
+                sl.v.note = sl.glideFrom + (sl.glideTo - sl.glideFrom) * a;
+                if (a >= 1.0f)
+                    sl.glideDur = 0.0f;
+            }
+            sl.v.setKnobs(k);
+            std::memset(vL, 0, sizeof(float) * (size_t)c);
+            std::memset(vR, 0, sizeof(float) * (size_t)c);
+            sl.v.render(vL, vR, c);
+            const float sd = k[TP_S_DEL] * k[TP_S_DEL], sv = k[TP_S_REV] * k[TP_S_REV], sc = k[TP_S_CHR] * k[TP_S_CHR];
+            float pk = 0.0f;
+            for (int i = 0; i < c; ++i) {
+                L[pos + i] += vL[i], R[pos + i] += vR[i];
+                bD[0][(size_t)i] += vL[i] * sd, bD[1][(size_t)i] += vR[i] * sd;
+                bR[0][(size_t)i] += vL[i] * sv, bR[1][(size_t)i] += vR[i] * sv;
+                bC[0][(size_t)i] += vL[i] * sc, bC[1][(size_t)i] += vR[i] * sc;
+                pk = std::max(pk, std::fabs(vL[i]) + std::fabs(vR[i]));
+            }
+            trackPeak[sl.track] = std::max(trackPeak[sl.track], pk * 0.5f);
+            if (sl.gateLeft >= 0.0f) {
+                sl.gateLeft -= sec;
+                if (sl.gateLeft <= 0.0f && sl.v.gated())
+                    sl.v.release(), sl.gateLeft = -2.0f;
+            }
+        }
+        idleSamples = any ? 0 : idleSamples + c;
+        if (!idle())
+            fxBlock(L + pos, R + pos, c, lastBpm);
+        pos += c;
+    }
+    float mp = 0.0f;
+    for (int i = 0; i < n; ++i)
+        mp = std::max(mp, std::max(std::fabs(L[i]), std::fabs(R[i])));
+    mainLevel.store(std::max(mp, mainLevel.load() * 0.9f));
+    for (int t = 0; t < NTR; ++t)
+        level[t].store(std::max(trackPeak[t], level[t].load() * 0.9f));
+}
+
+/* the send effects, the compressor, the master overdrive and the ear guard, on L/R (the dry mix) */
+void Engine::fxBlock(float *L, float *R, int n, double bpm)
+{
+    /* the chorus: two modulated delays, its sends to the delay and the reverb */
+    const float chDep = gp(G_CHR_DEP), chSpd = 0.05f + 4.0f * gp(G_CHR_SPD) * gp(G_CHR_SPD), chWid = gp(G_CHR_WID);
+    const float chHp = lpA(freqKnob(gp(G_CHR_HPF)), sr), chVol = gp(G_CHR_VOL) / 0.79f;
+    const float chToD = gp(G_CHR_DEL), chToR = gp(G_CHR_REV);
+    const int chN = (int)chL.size();
+    /* the delay: TIME in 128th notes */
+    const float dTime = std::clamp((1.0f + gp(G_DLY_TIM) * 127.0f) * (float)(60.0 / bpm) / 32.0f * sr, 4.0f, (float)dlyL.size() - 4.0f);
+    if (dlyTime < 0.0f)
+        dlyTime = dTime;
+    const float fdb = gp(G_DLY_FDB) * 1.05f, hpA = lpA(freqKnob(gp(G_DLY_HPF)), sr), lpAa = lpA(freqKnob(gp(G_DLY_LPF)), sr);
+    const bool pp = gp(G_DLY_PP) > 0.5f;
+    const float dWid = gp(G_DLY_WID), dVol = gp(G_DLY_VOL) / 0.79f, dToR = gp(G_DLY_REV);
+    const int dN = (int)dlyL.size();
+    /* the reverb */
+    const float rDec = 0.7f + 0.29f * gp(G_REV_DEC), rDamp = 1.0f - lpA(freqKnob(gp(G_REV_LPF)), sr) * 0.9f;
+    const float rHp = lpA(freqKnob(gp(G_REV_HPF)), sr), rVol = gp(G_REV_VOL) / 0.79f;
+    const float shA = lpA(freqKnob(gp(G_REV_FRQ)), sr), shG = std::exp2((gp(G_REV_GAI) - 0.5f) * 4.0f) - 1.0f;
+    const int pre = std::min((int)preB.size() - 1, (int)(gp(G_REV_PRE) * 0.5f * sr));
+    const int pN = (int)preB.size();
+    /* the compressor */
+    const float thr = std::pow(10.0f, (-40.0f + 40.0f * gp(G_CMP_THR)) / 20.0f), ratio = 1.0f + 19.0f * gp(G_CMP_RAT) * gp(G_CMP_RAT);
+    const float cA = std::exp(-1.0f / ((0.0001f + 0.03f * gp(G_CMP_ATK)) * sr)), cR = std::exp(-1.0f / ((0.05f + 1.0f * gp(G_CMP_REL)) * sr));
+    const float mup = std::pow(10.0f, 24.0f * gp(G_CMP_MUP) / 20.0f), cMix = gp(G_CMP_MIX), cVol = gp(G_CMP_VOL) / 0.79f;
+    const float od = gp(G_OVERDRIVE), odG = 1.0f + od * od * 12.0f;
+    const float mVol = std::pow(gp(G_VOLUME) / 0.79f, 2.0f);
+    const float lim = 0.7079f;   /* -3 dBFS */
+    for (int i = 0; i < n; ++i) {
+        /* chorus */
+        float cl = bC[0][(size_t)i], cr = bC[1][(size_t)i];
+        dcXL += (cl - dcXL) * chHp, dcXR += (cr - dcXR) * chHp;
+        cl -= dcXL, cr -= dcXR;
+        chL[(size_t)chW] = cl, chR[(size_t)chW] = cr;
+        chPh += chSpd / sr;
+        if (chPh >= 1.0f)
+            chPh -= 1.0f;
+        auto tap = [&](std::vector<float> &b, float d) {
+            float rp = (float)chW - d;
+            while (rp < 0.0f)
+                rp += (float)chN;
+            const int a = (int)rp;
+            const float f = rp - (float)a;
+            return b[(size_t)a] * (1.0f - f) + b[(size_t)((a + 1) % chN)] * f;
+        };
+        const float m1 = std::sin(TWO_PI * chPh), m2 = std::sin(TWO_PI * (chPh + 0.25f * chWid + 0.25f));
+        const float oL = tap(chL, (0.007f + 0.012f * chDep * (0.5f + 0.5f * m1)) * sr) * chVol;
+        const float oR = tap(chR, (0.007f + 0.012f * chDep * (0.5f + 0.5f * m2)) * sr) * chVol;
+        chW = (chW + 1) % chN;
+        /* delay */
+        float inL = bD[0][(size_t)i] + oL * chToD, inR = bD[1][(size_t)i] + oR * chToD;
+        const float mid = (inL + inR) * 0.5f;
+        inL = mid + (inL - mid) * dWid, inR = mid + (inR - mid) * dWid;
+        dlyTime += (dTime - dlyTime) * 0.0005f;
+        float rp = (float)dlyW - dlyTime;
+        while (rp < 0.0f)
+            rp += (float)dN;
+        const int a = (int)rp;
+        const float fr = rp - (float)a;
+        float yl = dlyL[(size_t)a] * (1.0f - fr) + dlyL[(size_t)((a + 1) % dN)] * fr;
+        float yr = dlyR[(size_t)a] * (1.0f - fr) + dlyR[(size_t)((a + 1) % dN)] * fr;
+        dlyLL += (yl - dlyLL) * lpAa, dlyLR += (yr - dlyLR) * lpAa;
+        dlyHL += (dlyLL - dlyHL) * hpA, dlyHR += (dlyLR - dlyHR) * hpA;
+        const float fl = std::tanh(dlyLL - dlyHL), frr = std::tanh(dlyLR - dlyHR);
+        if (pp) {
+            dlyL[(size_t)dlyW] = (inL + inR) * 0.7f + frr * fdb;
+            dlyR[(size_t)dlyW] = fl * fdb;
+        } else {
+            dlyL[(size_t)dlyW] = inL + fl * fdb;
+            dlyR[(size_t)dlyW] = inR + frr * fdb;
+        }
+        dlyW = (dlyW + 1) % dN;
+        const float dOutL = yl * dVol, dOutR = yr * dVol;
+        /* reverb: a predelay, eight damped combs, two allpasses per side */
+        float rin = (bR[0][(size_t)i] + bR[1][(size_t)i]) * 0.5f + (dOutL + dOutR) * 0.5f * dToR + (oL + oR) * 0.5f * chToR;
+        preB[(size_t)preW] = rin;
+        rin = preB[(size_t)((preW - pre + pN) % pN)];
+        preW = (preW + 1) % pN;
+        rvHp[0] += (rin - rvHp[0]) * rHp;
+        rin = (rin - rvHp[0]) * 0.25f;
+        float acc[2] = {};
+        for (int c = 0; c < 8; ++c) {
+            Comb &cb = rv[c];
+            const float y = cb.b[(size_t)cb.w];
+            cb.lp = y * (1.0f - rDamp) + cb.lp * rDamp;
+            cb.b[(size_t)cb.w] = rin + cb.lp * rDec;
+            cb.w = (cb.w + 1) % (int)cb.b.size();
+            acc[c & 1] += y;
+        }
+        for (int s = 0; s < 2; ++s)
+            for (int j = 0; j < 2; ++j) {
+                auto &b = ap[s * 2 + j];
+                int &w = apW[s * 2 + j];
+                const float bo = b[(size_t)w];
+                const float x = acc[s];
+                b[(size_t)w] = x + bo * 0.5f;
+                acc[s] = bo - x;
+                w = (w + 1) % (int)b.size();
+            }
+        for (int s = 0; s < 2; ++s) {   /* the shelving: above FREQ up or down by GAIN */
+            rvSh[s] += (acc[s] - rvSh[s]) * shA;
+            acc[s] = acc[s] + (acc[s] - rvSh[s]) * shG;
+        }
+        float l = L[i] + oL + dOutL + acc[0] * rVol, r = R[i] + oR + dOutR + acc[1] * rVol;
+        /* compressor */
+        const float lvl = std::max(std::fabs(l), std::fabs(r));
+        cmpEnv = lvl > cmpEnv ? lvl + (cmpEnv - lvl) * cA : lvl + (cmpEnv - lvl) * cR;
+        float g = 1.0f;
+        if (cmpEnv > thr)
+            g = std::pow(cmpEnv / thr, 1.0f / ratio - 1.0f);
+        const float cg = (1.0f - cMix + cMix * g * mup) * cVol;
+        l *= cg, r *= cg;
+        if (od > 0.0f)
+            l = std::tanh(l * odG) / std::sqrt(odG), r = std::tanh(r * odG) / std::sqrt(odG);
+        l *= mVol, r *= mVol;
+        /* the ear guard: no DC, no NaN, never above -3 dBFS */
+        dcL += (l - dcL) * 0.0001f, dcR += (r - dcR) * 0.0001f;
+        l -= dcL, r -= dcR;
+        if (!std::isfinite(l) || !std::isfinite(r)) {
+            panic();
+            l = r = 0.0f;
+        }
+        const float pk = std::max(std::fabs(l), std::fabs(r)) * limGain;
+        if (pk > lim)
+            limGain *= lim / pk;
+        else
+            limGain = std::min(1.0f, limGain + (1.0f - limGain) * 0.0002f);
+        L[i] = l * limGain, R[i] = r * limGain;
+    }
+}
+} // namespace td

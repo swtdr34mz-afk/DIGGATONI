@@ -17,11 +17,17 @@
 - C0PYC4T PR #51: Gerät ELEKTRON DIGITONE II + MACHINE SCAN (DEEP SCAN). Tom nimmt seinen DN2 auf (NORMAL ~2 Std).
   CC-Karte aus dem Handbuch Anhang C; Seite-3/4-Belegung mit 7 Knöpfen geraten (A..G in Handbuch-Reihenfolge).
 
+## Stand (21.12.2026, Gerüst)
+- Branch `engine`, Entwurfs-PR (geht nicht raus, solange Entwurf): Plugin-Hülle steht und baut.
+  - `dsp/Params.*`: 16 Spuren x NTP (SYN 32, Voice-Knöpfe in VoiceParam-Reihenfolge, Sends, 3 LFOs, MACH/FMACH/POLY/Trig-Defaults/PORT) + Globals (Delay, Reverb, Chorus, Kompressor, Overdrive, Swing, Tempo, Accent, Volume).
+  - `dsp/Engine.*`: Stimmen-Pool 16 (MONO/POLY, Portamento-Glide), Sequencer aus HERZRASEN (Bedingungen, Locks, trigless Locks, Retrigs, Micro, Slides, Swing, Speed), 16 Patterns, Pattern-Text, LFOs (FREE/TRIG/HOLD/ONE/HALF, Fade), Chorus -> Delay -> Reverb, Kompressor, Master-OD, Gehörschutz (-3 dBFS, DC, NaN).
+  - `src/`: Processor (Host-Parameter mit Anzeigetext, MIDI-Kanal n = Spur n, Host-Transport oder eigenes PLAY, State mit Patterns, Maschinenwechsel setzt SYN auf INIT) + vorläufige Testseite (PLAY, Spuren, 16 Steps, Maschine).
+  - Tests: `tests/engine_tests.cpp` (38 Checks), `tools/render_demo.cpp` (16 Takte Groove), `tools/render_voice.cpp`.
+  - Lokal bauen: JUCE 8.0.15 nach /tmp/juce, `cmake -S . -B build -G Ninja -DDG_JUCE_DIR=/tmp/juce -DDG_LOCAL_TEST=ON` (braucht libxrandr/xinerama/xcursor/asound-dev).
+
 ## Offene Punkte
 
-1. Plugin-Hülle: Params (16 Spuren x SYN 32 + FLTR/AMP/FX + 3 LFOs), Stimmen-Pool 16, Sequencer aus HERZRASEN
-   (`dsp/Engine.*`: Step/TrackSeq/Pattern, Bedingungen, P-Locks, Retrigs, Micro, Slides, Song) übernehmen, Send-FX
-   (Delay, Reverb, Chorus) + Kompressor, Gehörschutz.
+1. (erledigt bis auf Song-Modus, Chains, Live-Rec, Presets) Gerüst.
 2. Panel: DN2-Layout im HERZRASEN-Look (Tom: "Infos für die GUI aus HERZRASEN holen"), Ansichten PANEL | SOUND | SEQ,
    Vorschau zuerst Tom zeigen. Ko-fi- und ?-Knopf, Section Zoom, Fenstergröße, Tooltips/Manual.
 3. Nach Toms DN2-Aufnahmen: Engine abstimmen (Ratio-Listen, Algorithmen, Hüllkurven-Zeiten, HARM-Formen).
@@ -29,4 +35,4 @@
 5. Release: erste Notiz mit `[major]` (wird 1.0), Homepage-Karte, Manual, SIGNATURE-Presets (3: Poly, Pad, Bass).
 
 ## Nächster Schritt
-- Tom hört `DIGGATONI-engine-demo.wav` (im Chat geschickt) und sagt, was klanglich nicht passt; dann Punkt 1.
+- Panel (Punkt 2): erst Vorschau-Bild an Tom, dann bauen. Klang-Feedback zu den Demos einarbeiten.

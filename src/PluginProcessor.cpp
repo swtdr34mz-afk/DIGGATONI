@@ -1,0 +1,173 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace td;
+
+DgProcessor::DgProcessor()
+    : AudioProcessor(BusesProperties().withOutput("Main", juce::AudioChannelSet::stereo(), true))
+{
+    const auto &defs = params();
+    for (int i = 0; i < (int)defs.size(); ++i) {
+        const ParamDef &d = defs[(size_t)i];
+        juce::NormalisableRange<float> r(0.0f, 1.0f, d.steps > 1 ? 1.0f / (float)(d.steps - 1) : 0.0f);
+        const int idx = i;
+        auto *p = new juce::AudioParameterFloat(
+            juce::ParameterID{d.id, 1}, d.name, r, d.def,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction([this, idx](float v, int) {
+                const auto &dd = params()[(size_t)idx];
+                const int m = dd.track >= 0 ? choiceIndex(ps.size() > (size_t)pidx(dd.track, TP_MACH) ? ps[(size_t)pidx(dd.track, TP_MACH)]->get() : 0.0f, NMACH) : -1;
+                return juce::String(paramText(idx, v, m));
+            }));
+        ps.push_back(p);
+        addParameter(p);
+    }
+    for (int t = 0; t < NTR; ++t)
+        lastMach[t] = choiceIndex(ps[(size_t)pidx(t, TP_MACH)]->get(), NMACH);
+    startTimerHz(20);
+}
+
+bool DgProcessor::isBusesLayoutSupported(const BusesLayout &l) const
+{
+    return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+}
+
+void DgProcessor::prepareToPlay(double sampleRate, int)
+{
+    sr = sampleRate;
+    eng->prepare((float)sr);
+}
+
+void DgProcessor::timerCallback()
+{
+    for (int t = 0; t < NTR; ++t) {
+        const int m = choiceIndex(ps[(size_t)pidx(t, TP_MACH)]->get(), NMACH);
+        if (m == lastMach[t])
+            continue;
+        lastMach[t] = m;
+        for (int k = 0; k < 32; ++k) {
+            auto *p = ps[(size_t)pidx(t, TP_SYN0 + k)];
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(SYN_DEF[m][k]);
+            p->endChangeGesture();
+        }
+    }
+}
+
+void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &midi)
+{
+    juce::ScopedNoDenormals nd;
+    const int n = buf.getNumSamples();
+    for (size_t i = 0; i < ps.size(); ++i)
+        eng->setParam((int)i, ps[i]->get());
+    /* the transport: the host's while it plays, else the own one (PLAY on the panel) */
+    Transport tr;
+    double bpm = 30.0 + ps[(size_t)gidx(G_TEMPO)]->get() * 270.0;
+    bool hostPlay = false;
+    double hostPpq = 0.0;
+    if (auto *ph = getPlayHead())
+        if (auto pos = ph->getPosition()) {
+            hostPlay = pos->getIsPlaying();
+            if (auto b = pos->getBpm())
+                bpm = *b;
+            if (auto q = pos->getPpqPosition())
+                hostPpq = *q;
+        }
+    hostPlaying.store(hostPlay);
+    if (hostPlay) {
+        tr.playing = true, tr.ppq = hostPpq, tr.bpm = bpm;
+        ownWas = false;
+    } else if (ownPlay.load()) {
+        if (!ownWas)
+            ownPpq = 0.0, eng->restart();
+        ownWas = true;
+        tr.playing = true, tr.ppq = ownPpq, tr.bpm = bpm;
+        ownPpq += bpm / 60.0 * n / sr;
+    } else {
+        ownWas = false;
+        tr.bpm = bpm;
+    }
+    /* a note from the panel */
+    if (const int a = auditionReq.exchange(0); a > 0) {
+        const int t = (a - 1) / 128, nt = (a - 1) % 128;
+        eng->noteOn(t, nt, 0.85f);
+        auditionOff[t] = (int)(sr * 0.25), auditionNote[t] = nt;
+    }
+    float *L = buf.getWritePointer(0), *R = buf.getWritePointer(1);
+    /* MIDI: channel n plays track n; the block cut at every event (sample-exact) */
+    int pos = 0;
+    Transport seg = tr;
+    auto runTo = [&](int to) {
+        if (to <= pos)
+            return;
+        eng->process(L + pos, R + pos, to - pos, seg);
+        if (seg.playing)
+            seg.ppq += seg.bpm / 60.0 * (to - pos) / sr;
+        pos = to;
+    };
+    for (const auto meta : midi) {
+        const auto m = meta.getMessage();
+        runTo(juce::jlimit(0, n, meta.samplePosition));
+        const int t = m.getChannel() - 1;
+        if (m.isNoteOn())
+            eng->noteOn(t, m.getNoteNumber(), m.getFloatVelocity());
+        else if (m.isNoteOff())
+            eng->noteOff(t, m.getNoteNumber());
+        else if (m.isAllNotesOff() || m.isAllSoundOff())
+            eng->allNotesOff();
+    }
+    runTo(n);
+    for (int t = 0; t < NTR; ++t)
+        if (auditionOff[t] > 0 && (auditionOff[t] -= n) <= 0)
+            eng->noteOff(t, auditionNote[t]);
+    for (int c = 2; c < buf.getNumChannels(); ++c)
+        buf.clear(c, 0, n);
+}
+
+void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
+{
+    juce::XmlElement x("DIGGATONI");
+    x.setAttribute("version", JucePlugin_VersionString);
+    auto *pe = x.createNewChildElement("PARAMS");
+    const auto &defs = params();
+    for (size_t i = 0; i < ps.size(); ++i)
+        if (std::abs(ps[i]->get() - defs[i].def) > 1.0e-6f)
+            pe->setAttribute(defs[i].id, (double)ps[i]->get());
+    auto *pp = x.createNewChildElement("PATTERNS");
+    pp->setAttribute("current", eng->patIndex.load());
+    for (int i = 0; i < NPAT; ++i)
+        if (!eng->pat[i].empty()) {
+            auto *e = pp->createNewChildElement("P");
+            e->setAttribute("i", i);
+            e->addTextElement(patternText(eng->pat[i]));
+        }
+    copyXmlToBinary(x, dest);
+}
+
+void DgProcessor::setStateInformation(const void *data, int size)
+{
+    auto x = getXmlFromBinary(data, size);
+    if (!x || !x->hasTagName("DIGGATONI"))
+        return;
+    const auto &defs = params();
+    if (auto *pe = x->getChildByName("PARAMS"))
+        for (size_t i = 0; i < ps.size(); ++i)
+            ps[i]->setValueNotifyingHost((float)pe->getDoubleAttribute(defs[i].id, defs[i].def));
+    for (int t = 0; t < NTR; ++t)
+        lastMach[t] = choiceIndex(ps[(size_t)pidx(t, TP_MACH)]->get(), NMACH);   /* (the saved SYN knobs stay) */
+    if (auto *pp = x->getChildByName("PATTERNS")) {
+        for (auto &p : eng->pat)
+            p.clear();
+        for (auto *e : pp->getChildWithTagNameIterator("P")) {
+            const int i = e->getIntAttribute("i", -1);
+            if (i >= 0 && i < NPAT)
+                patternFromText(e->getAllSubText().toStdString(), eng->pat[i]);
+        }
+        eng->patIndex.store(juce::jlimit(0, NPAT - 1, pp->getIntAttribute("current", 0)));
+    }
+}
+
+juce::AudioProcessorEditor *DgProcessor::createEditor() { return new DgEditor(*this); }
+
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new DgProcessor(); }
