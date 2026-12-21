@@ -2,7 +2,7 @@
 
 ## Stand (21.12.2026, morgens)
 
-- Repo heißt auf GitHub noch TONIDUFERZ (Umbenennen in DIGGATONI: Tom). Code, Workflows und Namen sind schon DIGGATONI.
+- Repo swtdr34mz-afk/DIGGATONI (vorher TONIDUFERZ, GitHub leitet um).
 - `main`: nur Workflows (build, automerge, auto-release mit 0.0.0-Schutz), VERSION 0.0.0, CHANGES.md, FUNDING.yml.
   Plugin-Code: `DgTn`, auval `aumu DgTn Swtd`, Artefakte `Diggatoni_artefacts` (CMake-Target muss `Diggatoni` heißen).
 - Branch `engine`: Klang-Engine ohne JUCE (`dsp/Voice.h/.cpp`), Demo-Render `tools/render_voice.cpp`
