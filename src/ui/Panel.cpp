@@ -792,6 +792,8 @@ struct Panel::Display : juce::Component
         fill(0, 55, 128, 1);
         const int t = panel.sel();
         juce::String foot = "T" + juce::String(t + 1).paddedLeft('0', 2) + " " + MACH_NAME[e.machineOf(t)];
+        if (riftMachine(e.machineOf(t)) && (juce::Time::getMillisecondCounter() / 2500) % 2 == 1)
+            foot = "RIFT BY DE_PATTERNING";   /* the engine's author, every other few seconds */
         if (panel.heldStep >= 0) foot = "STEP " + juce::String(panel.heldStep + 1) + " LOCK";
         else if (panel.mode == Panel::M_TRK) foot = "TRK: PICK A TRACK";
         else if (panel.mode == Panel::M_MUTE) foot = "MUTE: TRIG KEYS";
@@ -1366,6 +1368,55 @@ juce::Image Panel::makeBackground(float sc)
                 drawName(g, f.getX() + 34.0f, f.getBottom() - 38.0f);
         }
         glassSheen(g, f, f);
+    }
+    {   /* a sticker someone put on years ago (the drop: an insider with de_patterning): over the screen's corner, a hair
+           crooked, and where it ran onto the screen's frame it was cut away with a blade along the frame's edge */
+        const auto st = juce::ImageCache::getFromMemory(BinaryData::drop_sticker_png, BinaryData::drop_sticker_pngSize);
+        if (st.isValid()) {
+            const float h = 134.0f, sc = h / (float)st.getHeight();
+            const juce::Point<float> c(634.0f, 116.0f);
+            const auto tf = juce::AffineTransform::translation(-0.5f * (float)st.getWidth(), -0.5f * (float)st.getHeight())
+                                .scaled(sc)
+                                .rotated(0.21f)
+                                .translated(c.x, c.y);
+            juce::Graphics::ScopedSaveState ss(g);
+            juce::Path keep;   /* everything but the screen's frame: the cut */
+            keep.addRectangle(0.0f, 0.0f, (float)W, (float)H);
+            keep.addRoundedRectangle(L::SCREEN.expanded(4.0f), 13.0f);
+            keep.setUsingNonZeroWinding(false);
+            g.reduceClipRegion(keep);
+            g.setColour(juce::Colour(0x5a000000));   /* its thickness: a thin shadow under the vinyl's edge, the lamp up left */
+            g.drawImageTransformed(st, tf.translated(1.1f, 1.6f), true);
+            g.setColour(juce::Colour(0x22000000));
+            g.drawImageTransformed(st, tf.translated(2.2f, 3.0f), true);
+            g.setOpacity(0.96f);
+            g.drawImageTransformed(st, tf);
+            g.setOpacity(1.0f);
+            {   /* in the room's light as the plastic round it: lit from the lamp, darker away from it; the panel's own grime on it */
+                juce::Graphics::ScopedSaveState s2(g);
+                g.reduceClipRegion(st, tf);
+                const auto bb = juce::Rectangle<float>((float)st.getWidth(), (float)st.getHeight()).transformedBy(tf);
+                g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.06f), bb.getX(), bb.getY(),
+                                                       juce::Colour(0x2a000000), bb.getRight(), bb.getBottom(), false));
+                g.fillRect(bb);
+                juce::Random dr(0x5717);
+                for (int i = 0; i < 120; ++i) {
+                    const float x = bb.getX() + dr.nextFloat() * bb.getWidth(), y = bb.getY() + dr.nextFloat() * bb.getHeight();
+                    const float sz = 0.5f + dr.nextFloat() * 0.9f;
+                    g.setColour(juce::Colour::fromFloatRGBA(0.55f, 0.53f, 0.50f, 0.18f + 0.3f * dr.nextFloat()));
+                    g.fillEllipse(x, y, sz, sz * 0.8f);
+                }
+            }
+            /* the blade's line: the vinyl's cut edge catches a little light along the frame */
+            juce::Graphics::ScopedSaveState s3(g);
+            g.reduceClipRegion(st, tf.translated(0.0f, 0.0f));
+            juce::Path cut;
+            cut.addRoundedRectangle(L::SCREEN.expanded(4.0f), 13.0f);
+            g.setColour(juce::Colour(0x55ffffff));
+            g.strokePath(cut, juce::PathStrokeType(0.7f), juce::AffineTransform::translation(0.6f, 0.0f));
+            g.setColour(juce::Colour(0x70000000));
+            g.strokePath(cut, juce::PathStrokeType(0.9f));
+        }
     }
     /* the back panel's sockets, printed along the top edge (as the hardware prints them) */
     const char *const JACK[9] = {"Phones", "L - Out - R", "L - In - R", "MIDI In", "MIDI Out", "MIDI Thru", "USB", "DC In", "Power"};

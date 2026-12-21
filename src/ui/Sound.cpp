@@ -194,7 +194,7 @@ void Sound::paint(juce::Graphics &g)
         const auto &gr = gs[(size_t)gi];
         const auto col = gr.global ? SAND : OR;
         juce::String head = gr.name;
-        if (gi == 0) head << " - " << MACH_NAME[mach] << " >";
+        if (gi == 0) head << " - " << MACH_NAME[mach] << (riftMachine(mach) ? " (RIFT BY DE_PATTERNING)" : "") << " >";
         if (gi == 4) head << " - " << FMACH_NAME[fm] << " >";
         frame(g, juce::Rectangle<float>(gr.x, gr.y + 6.0f, gr.w, G_H - 12.0f), head, col);
         if (gr.global)
