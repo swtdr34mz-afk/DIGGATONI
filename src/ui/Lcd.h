@@ -9,7 +9,9 @@ namespace dgui
 {
 namespace lcd
 {
-const juce::Colour OR(0xffff7a3a), SAND(0xffe8c8a0), YEL(0xffffd84a), HOT(0xffffb487);
+/* DEEP SEA (as the panel's lights): teal for the track's own, lime for what every track shares, blue-white lit,
+   yellow for locks. (The names stay from the first look.) */
+const juce::Colour OR(0xff3fdacf), SAND(0xff8aec3c), YEL(0xffffd84a), HOT(0xffaef4ff);
 /* a knob as a ring of lit segments (the LCD skin's knob of PROBLEM 6): filled up to the value (from the middle when
  * bipolar), a glow round the lit ones, the dark ones faintly there; a short bar and a hub in the middle */
 inline void segKnob(juce::Graphics &g, juce::Rectangle<float> k, float pos, float a0, float a1, bool bipolar, juce::Colour col, bool dead = false)
@@ -166,7 +168,7 @@ inline void frame(juce::Graphics &g, juce::Rectangle<float> r, const juce::Strin
 
 inline void glass(juce::Graphics &g, float w, float h)
 {
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff1a1614), w * 0.5f, h * 0.45f, juce::Colour(0xff0b0908), 0.0f, 0.0f, true));
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff101820), w * 0.5f, h * 0.45f, juce::Colour(0xff06090d), 0.0f, 0.0f, true));
     g.fillAll();
     juce::Path sheen;
     sheen.startNewSubPath(w * 0.66f, 0.0f); sheen.lineTo(w * 0.71f, 0.0f); sheen.lineTo(w * 0.56f, h); sheen.lineTo(w * 0.51f, h); sheen.closeSubPath();

@@ -18,7 +18,7 @@ void Bar::paint(juce::Graphics &g)
     g.fillRect(0.0f, 0.0f, (float)Panel::W, (float)H);
     g.setColour(juce::Colour(0xff080606));
     g.fillRect(0.0f, (float)H - 2.0f, (float)Panel::W, 2.0f);
-    g.setColour(juce::Colour(0xffff8a4c));
+    g.setColour(juce::Colour(0xff3fdacf));
     g.setFont(font(19.0f, true));
     g.drawText("DIGGATONI", juce::Rectangle<float>(18.0f, 0.0f, 300.0f, (float)H), juce::Justification::centredLeft);
     g.setColour(juce::Colour(0xff9a8e80));
@@ -37,10 +37,10 @@ void Bar::paint(juce::Graphics &g)
         g.drawRoundedRectangle(r, 5.0f, 1.2f);
         g.setColour(juce::Colour(0xffeae2d2));
         if (lit) {
-            g.setColour(juce::Colour(0xffff6a2c).withAlpha(0.85f));
+            g.setColour(juce::Colour(0xff3fdacf).withAlpha(0.85f));
             g.drawRoundedRectangle(r.reduced(1.0f), 5.0f, 1.6f);
         }
-        g.setColour(lit ? juce::Colour(0xffffb487) : juce::Colour(0xffeae2d2));
+        g.setColour(lit ? juce::Colour(0xffaef4ff) : juce::Colour(0xffeae2d2));
         g.setFont(font(b >= 2 ? 15.0f : 17.0f, true));
         g.drawText(b == 0 ? "A-" : b == 1 ? "A+" : b == 2 ? (view == 1 ? "PANEL" : "SOUND") : (view == 2 ? "PANEL" : "SEQ"), r, juce::Justification::centred);
     }
