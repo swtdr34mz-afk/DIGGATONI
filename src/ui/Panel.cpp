@@ -35,20 +35,33 @@ const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xfff
  * the six, then all of them move one colour on (glitch::tick, from the panel's timer; UI thread only) */
 namespace glitch
 {
-const juce::Colour PAL[6] = {juce::Colour(0xffe85fd6), juce::Colour(0xff3fdacf), juce::Colour(0xff8aec3c),
-                             juce::Colour(0xffeeae2c), juce::Colour(0xffa356ff), juce::Colour(0xffff7a42)};
+/* the mixes: COVER (all six), DEEP SEA (teal, blue, violet, lime), LAVA (orange, ochre, pink, magenta), ACID (lime,
+   pink, cyan, yellow) */
+const juce::Colour PALS[4][6] = {
+    {juce::Colour(0xffe85fd6), juce::Colour(0xff3fdacf), juce::Colour(0xff8aec3c), juce::Colour(0xffeeae2c), juce::Colour(0xffa356ff), juce::Colour(0xffff7a42)},
+    {juce::Colour(0xff3fdacf), juce::Colour(0xff3b7bff), juce::Colour(0xffa356ff), juce::Colour(0xff5ff0a0), juce::Colour(0xff2fb8ff), juce::Colour(0xff8aec3c)},
+    {juce::Colour(0xffff7a42), juce::Colour(0xffeeae2c), juce::Colour(0xffff4f8b), juce::Colour(0xffe85fd6), juce::Colour(0xffff9a2e), juce::Colour(0xffd8325a)},
+    {juce::Colour(0xff9cff2e), juce::Colour(0xffff3fd2), juce::Colour(0xff2ef6ff), juce::Colour(0xfffff23a), juce::Colour(0xffb44dff), juce::Colour(0xff9cff2e)}};
+inline int mix = [] { const char *e = std::getenv("DG_PAL"); return e ? juce::jlimit(0, 3, std::atoi(e)) : 0; }();
+#define PAL PALS[mix]
 inline int shift = 0, burst = 0, ver = 0;
 inline uint32_t seed = 1;
 inline juce::Colour col(int slot)
 {
     int k = slot + shift;
-    if (burst > 0) k += (int)((seed * 2654435761u + (uint32_t)slot * 40503u) >> 13) % 6;
+    if (burst > 0) {   /* (a glitch: every light its own random colour) */
+        uint32_t h = seed ^ ((uint32_t)slot * 0x9E3779B9u);
+        h ^= h >> 16; h *= 0x85EBCA6Bu; h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+        k += (int)(h % 6u);
+    }
     return PAL[((k % 6) + 6) % 6];
 }
 inline juce::Colour hot(int slot) { return col(slot).interpolatedWith(juce::Colours::white, 0.45f); }
 inline bool tick()   /* 30 times a second: true when the colours changed */
 {
     static juce::Random r(7);
+    static const bool still = std::getenv("DG_NOGLITCH") != nullptr;   /* (the snapshot tool: the calm colours) */
+    if (still) return false;
     if (burst > 0) {
         --burst;
         seed = (uint32_t)r.nextInt() | 1u;
