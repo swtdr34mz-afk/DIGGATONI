@@ -17,10 +17,12 @@
 #include <cmath>
 #include <cstdint>
 #include "rift/Fascia.h"
+#include "rift/Silt.h"
+#include <memory>
 
 namespace td
 {
-enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, NMACH };
+enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_SILT, NMACH };
 constexpr int NMACH_STOCK = 4;   /* the stock OS's machines; RIFT adds the rest (FASCIA ...) */
 inline bool riftMachine(int m) { return m >= NMACH_STOCK; }
 extern const char *const MACH_NAME[NMACH];
@@ -73,7 +75,7 @@ public:
     void prepare(float sampleRate);
     /* a new note: the machine, the filter machine, the knobs (NKNOB values 0..1), note, velocity 0..1 */
     void start(int machine, int filterMachine, const float *knobs, float note, float vel, uint32_t seed);
-    void release() { gate = false; fas.noteOff(); }
+    void release() { gate = false; fas.noteOff(); siltOff = true; }
     /* the knobs while it plays (locks, LFOs): read every sample block */
     void setKnobs(const float *knobs);
     /* adds n samples to L, R */
@@ -122,6 +124,10 @@ private:
     float waveTone();
     float swarmer();
     float fascia();
+    float rift();
+    void riftBlock();
+    std::unique_ptr<rift::silt::Voice> silt;   /* RIFT's SILT (48 KB of lines: made once, in prepare) */
+    bool siltOff = false;
     /* RIFT's FASCIA (48 kHz, blocks of 32), read at the host's rate */
     rift::fascia::Voice fas;
     float fasBuf[rift::fascia::BLOCK + 1] = {};

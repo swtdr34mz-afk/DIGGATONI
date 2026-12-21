@@ -71,7 +71,7 @@ float morph(float pos, float p, float dp)
 }
 } // namespace
 
-const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA"};
+const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT"};
 const char *const FMACH_NAME[NFMACH] = {"MULTI-MODE", "LOWPASS 4", "LEGACY LP/HP", "COMB-", "COMB+", "EQUALIZER"};
 
 const char *const SYN_KNOB[NMACH][32] = {
@@ -94,7 +94,11 @@ const char *const SYN_KNOB[NMACH][32] = {
     {"TYPA", "TYPB", "HARD", "DUST", "TZFM", "BEND", "MIX", "DEC",
      "BODA", "BODB", "TUNE", "GEOM", "MATL", "POS", "COUP", "DAMP",
      "MORPH", "FORM", "SHIFT", "RING", "SIDE", "FOLD", "LPG", "CHAR",
-     "ATK", "CLIK", "CTYP", "XMOD", "FDBK", "BUZZ", "WATR", "VARY"}};
+     "ATK", "CLIK", "CTYP", "XMOD", "FDBK", "BUZZ", "WATR", "VARY"},
+    {"PART", "TENS", "MASS", "COHE", "VISC", "GRAIN", "DENS", "BODY",
+     "PRESS", "SPEED", "POS", "ROSIN", "SCRAP", "SNAP", "AIR", "INST",
+     "SPRD", "VOICE", "DRIFT", "VIBR", "GLISS", "FORM", "ROUGH", "MORPH",
+     "MAT", "GEST", "MODE", "DIST", "LOOP", "SHAPE", "TUNE", "QUAL"}};
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
@@ -115,7 +119,9 @@ const float SYN_DEF[NMACH][32] = {
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0},
     /* FASCIA: RIFT's init */
-    {0.0f / 127.0f, 1.0f / 127.0f, 90.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 30.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 121.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 50.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 28.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f}};
+    {0.0f / 127.0f, 1.0f / 127.0f, 90.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 30.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 121.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 50.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 28.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f},
+    /* SILT: RIFT's init (page 4: each option's middle knob) */
+    {42.0f / 127.0f, 66.0f / 127.0f, 53.0f / 127.0f, 70.0f / 127.0f, 43.0f / 127.0f, 55.0f / 127.0f, 28.0f / 127.0f, 74.0f / 127.0f, 60.0f / 127.0f, 64.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 10.0f / 127.0f, 40.0f / 127.0f, 10.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 20.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 40.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 15.0f / 127.0f, 6.0f / 127.0f, 15.0f / 127.0f, 15.0f / 127.0f, 12.0f / 127.0f, 47.0f / 127.0f, 15.0f / 127.0f, 64.0f / 127.0f}};
 
 const float RATIO_C[] = {0.25f, 0.5f, 0.75f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_C = (int)(sizeof(RATIO_C) / sizeof(RATIO_C[0]));
@@ -129,6 +135,7 @@ void Voice::prepare(float sampleRate)
     sr = sampleRate;
     dt = 1.0f / sr;
     on = false;
+    if (!silt) silt = std::make_unique<rift::silt::Voice>();
 }
 
 void Voice::setKnobs(const float *knobs) { std::memcpy(k, knobs, sizeof(k)); }
@@ -165,9 +172,18 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
         if (r == 1)
             ph[0] = ph[1] = 0.0;
     }
-    if (mach == M_FASCIA) {
+    if (mach == M_SILT && silt) {
+        int q[32];
+        float P[32];
+        for (int i = 0; i < 32; ++i) q[i] = (int)std::lround(std::clamp(k[i], 0.0f, 1.0f) * 127.0f);
+        rift::silt::Voice::effOf(q, P);
+        silt->reset((0x2545F491u + seed) | 1u, 120.0f);
+        silt->note(P, nt, std::min((float)(int)std::lround(v * 127.0f), 127.0f) * (1.0f / 127.0f));
+        siltOff = false;
+    }
+    if (mach == M_FASCIA || mach == M_SILT) {
         fas.rest();
-        fas.noteOn(nt, v);
+        if (mach == M_FASCIA) fas.noteOn(nt, v);
         for (float &x : fasBuf) x = 0.0f;
         fasStep = 48000.0 / (double)sr;
         fasPos = (double)rift::fascia::BLOCK;   /* the first tick renders the first block */
@@ -510,22 +526,34 @@ float Voice::swarmer()
     return out;
 }
 
-/* FASCIA (RIFT, by de_patterning): its 48 kHz blocks, read linearly at the host's rate */
-float Voice::fascia()
+/* RIFT's machines (by de_patterning): their 48 kHz blocks of 32, read linearly at the host's rate */
+void Voice::riftBlock()
 {
     constexpr int B = rift::fascia::BLOCK;
-    if (fasPos >= (double)B) {
-        int q[rift::fascia::NCTL];
-        for (int i = 0; i < rift::fascia::NCTL; ++i) q[i] = (int)std::lround(std::clamp(k[i], 0.0f, 1.0f) * 127.0f);
-        fasBuf[0] = fasBuf[B];
+    int q[32];
+    for (int i = 0; i < 32; ++i) q[i] = (int)std::lround(std::clamp(k[i], 0.0f, 1.0f) * 127.0f);
+    fasBuf[0] = fasBuf[B];
+    if (mach == M_SILT && silt) {
+        float P[32];
+        rift::silt::Voice::effOf(q, P);
+        silt->block(P, fasBuf + 1, siltOff);
+        siltOff = false;
+    } else
         fas.block(q, fasBuf + 1);
-        fasPos -= (double)B;
-    }
+    fasPos -= (double)B;
+}
+
+float Voice::fascia() { return rift() * 1.4f; }
+
+float Voice::rift()
+{
+    constexpr int B = rift::fascia::BLOCK;
+    if (fasPos >= (double)B) riftBlock();
     const int i = (int)fasPos;
     const float f = (float)(fasPos - (double)i);
     const float y = fasBuf[i] + (fasBuf[i + 1] - fasBuf[i]) * f;
     fasPos += fasStep;
-    return y * 1.4f;
+    return y;
 }
 
 float Voice::sourceTick()
@@ -535,6 +563,7 @@ float Voice::sourceTick()
     case M_WAVETONE: return waveTone();
     case M_SWARMER: return swarmer();
     case M_FASCIA: return fascia();
+    case M_SILT: return rift() * 1.2f;
     default: return fmTone();
     }
 }

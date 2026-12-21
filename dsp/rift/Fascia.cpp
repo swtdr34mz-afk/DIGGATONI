@@ -10,6 +10,7 @@
 #endif
 #include "Fascia.h"
 #include "FasciaTables.h"
+#include "RiftMath.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -18,9 +19,9 @@ namespace rift
 {
 namespace fascia
 {
+using namespace rmath;
 namespace
 {
-inline float F(double x) { return (float)x; }
 const double PI_ = 3.14159265358979323846;
 
 const float FLOOR = 1.0e-10f;
@@ -35,72 +36,6 @@ const float INVR = F(1.0 / RATE);
 const float IDLE = F(IDLE_LEVEL);
 const float OUT = F(OUT_LEVEL);
 
-const float EXP2_C[6] = {F(1.0), F(0.6931513547897339), F(0.2401641458272934), F(0.05580046772956848),
-                         F(0.009016658179461956), F(0.0018671966390684247)};
-const float SIN_C[5] = {F(1.0), F(-0.16666658222675323), F(0.0083330562338233), F(-0.0001980914967134595),
-                        F(2.6050893211504444e-06)};
-const float COS_C[6] = {F(1.0), F(-0.5), F(0.04166664555668831), F(-0.0013888493413105607), F(2.4767618015175685e-05),
-                        F(-2.6198048885817116e-07)};
-const float EXPM1_C[6] = {F(1.0), F(1.0 / 2), F(1.0 / 6), F(1.0 / 24), F(1.0 / 120), F(1.0 / 720)};
-const float TANH_N[4] = {F(135135.0 / 135135.0), F(17325.0 / 135135.0), F(378.0 / 135135.0), F(1.0 / 135135.0)};
-const float TANH_D[4] = {F(135135.0 / 135135.0), F(62370.0 / 135135.0), F(3150.0 / 135135.0), F(28.0 / 135135.0)};
-const float TANH_TOP = F(4.97);
-
-inline uint32_t bits(float x) { uint32_t u; std::memcpy(&u, &x, 4); return u; }
-inline float fromBits(uint32_t u) { float x; std::memcpy(&x, &u, 4); return x; }
-
-inline float exp2f_(float x)
-{
-    x = std::min(std::max(x, F(-100.0)), F(100.0));
-    const float i = std::floor(x), f = x - i;
-    float p = EXP2_C[5];
-    for (int c = 4; c >= 0; --c) p = p * f + EXP2_C[c];
-    return std::ldexp(p, (int)i);
-}
-inline float sinp(float h)
-{
-    const float h2 = h * h;
-    float p = SIN_C[4];
-    for (int c = 3; c >= 0; --c) p = p * h2 + SIN_C[c];
-    return p * h;
-}
-inline float cosp(float h)
-{
-    const float h2 = h * h;
-    float p = COS_C[5];
-    for (int c = 4; c >= 0; --c) p = p * h2 + COS_C[c];
-    return p;
-}
-inline float expm1_(float y)
-{
-    float p = EXPM1_C[5];
-    for (int c = 4; c >= 0; --c) p = p * y + EXPM1_C[c];
-    return p * y;
-}
-inline float recip(float x)
-{
-    float r = fromBits(0x7EF311C7u - bits(x));
-    for (int i = 0; i < 3; ++i) r = r * (F(2.0) - x * r);
-    return r;
-}
-inline float rsqrt(float x)
-{
-    float r = fromBits(0x5F3759DFu - (bits(x) >> 1));
-    const float hx = x * F(0.5);
-    for (int i = 0; i < 3; ++i) r = r * (F(1.5) - (r * r) * hx);
-    return r;
-}
-inline float sqrt_(float x) { return x > 0.0f ? x * rsqrt(std::max(x, F(1e-30))) : 0.0f; }
-inline float tanh_r(float x)
-{
-    x = std::min(std::max(x, -TANH_TOP), TANH_TOP);
-    const float x2 = x * x;
-    float n = TANH_N[3], d = TANH_D[3];
-    for (int c = 2; c >= 0; --c) n = n * x2 + TANH_N[c];
-    for (int c = 2; c >= 0; --c) d = d * x2 + TANH_D[c];
-    return (x * n) * recip(d);
-}
-inline float frac(float x) { return x - std::floor(x); }
 inline float fl(float x) { return (-FLOOR < x && x < FLOOR) ? 0.0f : x; }
 inline float tab(float x)
 {
