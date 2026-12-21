@@ -181,9 +181,14 @@ std::string paramText(int p, float v, int machine)
         return "?";
     }
     case K_SYN: {
-        if (machine == M_FMTONE && (d.tp == 1 || d.tp == 2 || d.tp == 3)) {
+        if (machine == M_FMTONE && (d.tp == 1 || d.tp == 2)) {
             const float r = d.tp == 1 ? RATIO_C[listIndex(v, NRATIO_C)] : RATIO_AB[listIndex(v, NRATIO_AB)];
             std::snprintf(t, sizeof t, "%.2f", r);
+            return t;
+        }
+        if (machine == M_FMTONE && d.tp == 3) { /* B1 and B2: B2 runs up to 16, wraps, and B1 steps */
+            const int b = listIndex(v, NRATIO_AB * NRATIO_AB);
+            std::snprintf(t, sizeof t, "%g:%g", RATIO_AB[b / NRATIO_AB], RATIO_AB[b % NRATIO_AB]);
             return t;
         }
         if (machine == M_FMTONE && d.tp == 0) {

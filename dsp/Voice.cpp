@@ -113,7 +113,9 @@ const float SYN_DEF[NMACH][32] = {
 
 const float RATIO_C[] = {0.25f, 0.5f, 0.75f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_C = (int)(sizeof(RATIO_C) / sizeof(RATIO_C[0]));
-const float RATIO_AB[] = {0.25f, 0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3, 3.5f, 4, 4.5f, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+/* both lists as the Digitone II OS 1.11/1.12 DSP image holds them (C: 19 steps, A/B: 36 steps) */
+const float RATIO_AB[] = {0.25f, 0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.25f, 2.5f, 2.75f, 3, 3.25f, 3.5f, 3.75f, 4, 4.25f, 4.5f,
+                          4.75f, 5, 5.5f, 6, 6.5f, 7, 7.5f, 8, 8.5f, 9, 9.5f, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_AB = (int)(sizeof(RATIO_AB) / sizeof(RATIO_AB[0]));
 
 void Voice::prepare(float sampleRate)
@@ -219,10 +221,11 @@ float Voice::fmTone()
     opEnv(envA, stA, tA, k[8], k[9], k[10], k[16], k[17] > 0.5f);
     opEnv(envB, stB, tB, k[12], k[13], k[14], k[20], k[21] > 0.5f);
     const float f = noteHz(note) * std::exp2((drift[0]) / 1200.0f);
-    const float rc = RATIO_C[listIndex(k[1], NRATIO_C)], ra = RATIO_AB[listIndex(k[2], NRATIO_AB)], rb = RATIO_AB[listIndex(k[3], NRATIO_AB)];
+    const float rc = RATIO_C[listIndex(k[1], NRATIO_C)], ra = RATIO_AB[listIndex(k[2], NRATIO_AB)], rb2 = RATIO_AB[listIndex(k[3], NRATIO_AB * NRATIO_AB) % NRATIO_AB],
+                rb = RATIO_AB[listIndex(k[3], NRATIO_AB * NRATIO_AB) / NRATIO_AB];
     const float det = k[5] * k[5] * 0.03f;
     const float fr[4] = {f * std::max(0.01f, rc + bip(k[24]) * 0.999f), f * std::max(0.01f, ra + bip(k[25]) * 0.999f) * (1.0f + det),
-                         f * std::max(0.01f, rb + bip(k[26]) * 0.999f) * (1.0f - det), f * std::max(0.01f, rb + bip(k[27]) * 0.999f) * (1.0f + det * 0.5f)};
+                         f * std::max(0.01f, rb + bip(k[26]) * 0.999f) * (1.0f - det), f * std::max(0.01f, rb2 + bip(k[27]) * 0.999f) * (1.0f + det * 0.5f)};
     for (int i = 0; i < 4; ++i) {
         ph[i] += (double)(fr[i] * dt);
         ph[i] -= std::floor(ph[i]);

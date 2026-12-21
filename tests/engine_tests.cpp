@@ -62,6 +62,10 @@ int main()
         }
         check(ok, "parameters: ids unique, defaults 0..1, every one has a text");
         check(numParams() == NTR * NTP + NGLOBAL, "parameters: all of them", numParams());
+        /* the ratio lists exactly as the DN2 firmware holds them */
+        check(NRATIO_C == 19 && RATIO_C[3] == 1.0f && RATIO_C[18] == 16.0f, "ratio C: 19 steps, 0.25..16", NRATIO_C);
+        check(NRATIO_AB == 36 && RATIO_AB[8] == 2.25f && RATIO_AB[20] == 5.5f && RATIO_AB[30] == 11.0f && RATIO_AB[35] == 16.0f,
+              "ratio A/B: 36 steps (quarters to 5, halves to 10, whole to 16)", NRATIO_AB);
     }
     /* every machine on every filter machine: a note sounds, stays finite, and ends after its release */
     for (int m = 0; m < NMACH; ++m)

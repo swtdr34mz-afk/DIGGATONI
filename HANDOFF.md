@@ -53,3 +53,9 @@
 
 ## Nächster Schritt
 - Toms Feedback zum Panel-Bild (DIGGATONI-panel-v5.png) einarbeiten, dann SOUND/SEQ-Ansicht, ?/Tooltips/Manual, Presets.
+
+## DN2 firmware tables (21.12.2026)
+- Tool: Kenny's De-Pattern/DN2-Rift (`src/dnfw`: syx transport -> ELE3 container -> aPLib). Script idea: decode, `ele3.parse`, `section.unpack()`; the CLI itself needs Machinedrum files, use the modules directly. Firmware files never go into this repo, only derived numbers.
+- OS 1.11 and 1.12: section 7 (SHARC DSP image, 836,956 B) byte-identical -> sound engine the same; RIFT builds on 1.11.
+- Found at blob 0xa7ac (float32 LE): RATIO C 19 steps, RATIO A/B 36 steps -> now in dsp/Voice.cpp, test in engine_tests. RATIO B = B1:B2 pair (36x36, B2 wraps); its CC mapping still to confirm with the 2.2 recording.
+- Many more float tables in the blob (wave data before 0xa7ac, curves after, filter coefficient sets 0x3b72c..0x5b3f0); to be assigned by comparing with the recording.
