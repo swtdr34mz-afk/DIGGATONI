@@ -35,6 +35,7 @@
   FUNC+REC/PLAY/STOP = Copy/Clear/Paste Spur, FUNC+PAGE = Länge, PTN = nächstes Pattern, TAP.
 - Editor: Bar (Name, Hinweis, Ko-fi, SIZE A-/A+), Größe gespeichert (WindowSize, Ordner DIGGATONI), Section-Zoom-Driver (noch ohne Sektionen).
 - `tools/snapshot.cpp` (-DDG_SNAPSHOT=ON): PNG + Überlappungs-Check.
+- DN2-Aufnahme 21.12. (C0PYC4T 2.1, NORMAL+DEEP SCAN, profile.json auf Toms PC: Desktop\MY ELEKTRON DIGITONE II 2026-12-21 08-45). Vergleich: tools/dn2match.cpp (mit C0PYC4T-Analyse) + tools/dn2/*.py. Befund: DN2 nimmt gestufte Regler per CC als Index (RATIO C: CC 0..18 = 0.25..16, darüber Anschlag) – C0PYC4T hat Ratios als stufenlos gesendet, FM TONE lief dadurch fast immer mit C=16; Ratio-/Tune-/Wave-Regler müssen neu aufgenommen werden.
 - Lichter: Farbmischung DEEP SEA (Türkis, Blau, Violett, Lime) mit Glitches, gewählt 21.12.
 - Logo: gezeichneter Schriftzug mit Rigatoni im Stil des DN2-Handbuch-Covers (tools/logo.py -> res/logo.png, wie das MATRATZE-Logo), unter dem Display-Glas.
 - SOUND-Ansicht (src/ui/Sound.*: alle Regler einer Spur, 16 Gruppen, Locks per Rechtsklick auf Step, Klick auf SYN-1-/FILTER-1-Titel = Maschine/Filter wählen) und SEQ-Ansicht (src/ui/Seq.*: 16 Spuren x 16 Steps, Velocity per Ziehen, Rechtsklick-Menüs, Mute, Seiten, Patterns) gebaut; Look in src/ui/Lcd.h; Ansicht wird gespeichert (uiView), Snapshot mit DG_VIEW=1/2.
