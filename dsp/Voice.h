@@ -24,6 +24,7 @@
 #include "rift/Spall.h"
 #include "rift/Strata.h"
 #include "rift/Junction.h"
+#include "Transient.h"
 #include <memory>
 
 namespace td
@@ -140,6 +141,7 @@ private:
     rift::spall::Voice spl;
     rift::strata::Voice str;
     rift::junction::Voice jnc;
+    TransientPlayer trp;   /* FM DRUM's transient */
     float riftVel = 1.0f;
     bool riftTrig = false;
     bool orgTrig = false;

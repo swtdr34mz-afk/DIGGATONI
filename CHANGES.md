@@ -1,4 +1,5 @@
 ## Unreleased
+- FM DRUM: 48 transients instead of 4 - the hardware's 31 rebuilt from a recording (no samples, small spectrograms played as filtered noise and tones), plus 17 new ones (RIM, STICK, WOOD, METAL, SNAP, CHICK, AIR, ZAP, LASER, DROP, SUB, BEATER, TAPE, BIT, CRACKLE, GLITCH, THUMP+).
 - FM TONE: the eight algorithms rebuilt exactly as the manual draws them (routing, feedback, X/Y outputs).
 - FM TONE init: a bare sine at the note with LEV A/B at 0, level matched to a Digitone II recording.
 - SWARMER init: MAIN is a saw like the hardware's init, level matched to a Digitone II recording.

@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include <algorithm>
 #include "Params.h"
+#include "Dn2Trans.h"
 #include "rift/Junction.h"
 #include <cmath>
 #include <cstdio>
@@ -234,6 +235,7 @@ std::string paramText(int p, float v, int machine)
         if (machine == M_FASCIA && d.tp < 32) {
             if (const char *ch = rift::fascia::ctlText(d.tp, (int)std::lround(v * 127.0f))) return ch;
         }
+        if (machine == M_FMDRUM && d.tp == 26) return TR_NAME[listIndex(v, TR_NUM)];
         if (machine == M_FMDRUM && d.tp == 0) {   /* TUNE: semitones from the note */
             std::snprintf(t, sizeof t, "%+d", std::clamp((int)std::lround(v * 127.0f) - 64, -60, 60));
             return t;

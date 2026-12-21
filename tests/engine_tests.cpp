@@ -53,6 +53,27 @@ struct Run {
 
 int main()
 {
+    /* FM DRUM's transients: every one sounds, stays finite and ends inside 170 ms */
+    {
+        bool ok = true;
+        float worst = 0.0f;
+        for (int ty = 0; ty < TR_NUM; ++ty) {
+            TransientPlayer p;
+            p.prepare(44100.0f);
+            p.start(ty);
+            float pk = 0.0f;
+            int n = 0;
+            while (p.active() && n < 44100) {
+                const float x = p.tick();
+                ok = ok && std::isfinite(x);
+                pk = std::max(pk, std::fabs(x));
+                ++n;
+            }
+            ok = ok && pk > 0.01f && pk < 1.5f && n < (int)(0.17f * 44100.0f);
+            worst = std::max(worst, pk);
+        }
+        check(ok, "FM DRUM transients: all of them sound, finite, short", worst);
+    }
     /* FM TONE's init on a tone track is a bare sine at the note, as recorded from a Digitone II (LEV A/B at 0) */
     {
         Run r;

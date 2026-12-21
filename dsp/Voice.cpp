@@ -174,6 +174,7 @@ void Voice::prepare(float sampleRate)
     (void)primBank();   /* built once, here, not on the first note */
     sr = sampleRate;
     dt = 1.0f / sr;
+    trp.prepare(sr);
     on = false;
     if (!silt) silt = std::make_unique<rift::silt::Voice>();
 }
@@ -192,6 +193,7 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
     for (double &p : ph)
         p = (double)(noise() * 0.5f + 0.5f);
     fb[0] = fb[1] = 0.0f;
+    trp.start(mach == M_FMDRUM && k[27] > 0.0f ? listIndex(k[26], TR_NUM) : -1, rng * 2654435761u + 1u);
     if (mach == M_FMTONE) {
         const int r = listIndex(k[19], 5);   /* PHRT: OFF, ALL, C, A+B, A+B2 */
         if (r == 1)
@@ -456,17 +458,9 @@ float Voice::fmDrum()
     const float nh = k[24] * k[24] * 0.5f, nd = 0.005f + 2.0f * k[25] * k[25] * k[25];
     nEnv = t < nh ? 1.0f : std::exp(-(t - nh) / (nd * 0.3f));
     float out = body + n * nEnv * k[31] * k[31] * 1.4f;
-    /* the transient: a click, a burst, a tick or a thump */
-    if (k[27] > 0.0f && t < 0.02f) {
-        float tr = 0.0f;
-        switch (listIndex(k[26], 4)) {
-        case 0: tr = t < 0.0006f ? 1.0f : 0.0f; break;
-        case 1: tr = noise() * std::exp(-t / 0.003f); break;
-        case 2: tr = std::sin(TWO_PI * 3200.0f * t) * std::exp(-t / 0.002f); break;
-        default: tr = std::sin(TWO_PI * 120.0f * t) * std::exp(-t / 0.008f); break;
-        }
-        out += tr * k[27] * k[27];
-    }
+    /* the transient (TRAN picks one of TR_NUM, TLEV its level; at full TLEV as loud as on the DN2 recording) */
+    if (trp.active())
+        out += trp.tick() * k[27];
     return out;
 }
 
