@@ -159,6 +159,21 @@ private:
     RecHeld recHeld[NTR][128];
     long recK[NTR];
     int recI[NTR];
+    /* the arpeggiator: the notes held (in the order played; a sequencer note until its end), its clock */
+    struct Arp {
+        int note[16];
+        double until[16];
+        int n = 0, idx = 0, step = 0, dir = 1;
+        float vel = 0.8f;
+        double next = -1.0;
+        int order[64];
+    } arp[NTR];
+    double arpClock = 0.0, arpQNow = 0.0;
+    bool arpOn(int t) const { return choiceIndex(tp(t, TP_ARP_MODE), NAMODE) != AM_OFF; }
+    void arpAdd(int t, int note, float vel, double until);
+    void arpRemove(int t, int note);
+    void arpTick(int t);
+    void arpSchedule(int n, const Transport &tr);
     void processSeg(float *L, float *R, int n, const Transport &tr);
     bool nextPattern();   /* true: another pattern */
     void recNoteOn(int track, int note, float vel);

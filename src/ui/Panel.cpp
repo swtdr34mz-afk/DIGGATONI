@@ -1014,7 +1014,9 @@ void Panel::build()
     {
         auto *ar = key(L::ARP, 69.0f, 68.0f, "", 13);
         ar->tip = "ARP";
-        ar->onDown = [this](const juce::ModifierKeys &) { message("ARPEGGIATOR", "NEXT UPDATE"); };
+        ar->lit = [this] { return page >= P_ARP ? 1.0f : (arpOnSel() ? 0.4f : 0.0f); };
+        ar->onDown = [this](const juce::ModifierKeys &) { page = page == P_ARP ? P_AOF1 : (page == P_AOF1 ? P_AOF2 : P_ARP);   /* ARP: its page, then its offsets */
+            heldStep = -1; };
         auto *ne = key(L::NOTE, 69.0f, 68.0f, "", 16);
         ne->tip = "NOTE";
         ne->onDown = [this](const juce::ModifierKeys &) { message("NOTE EDIT", "HOLD A TRIG + ARROWS"); };
@@ -1035,7 +1037,7 @@ void Panel::build()
 
 juce::String Panel::pageName() const
 {
-    static const char *const N[NPAGE] = {"TRIG", "SYN1", "SYN2", "SYN3", "SYN4", "FLTR1", "FLTR2", "AMP", "FX", "LFO1", "LFO2", "LFO3", "DELAY", "REVERB", "CHORUS", "COMP"};
+    static const char *const N[NPAGE] = {"TRIG", "SYN1", "SYN2", "SYN3", "SYN4", "FLTR1", "FLTR2", "AMP", "FX", "LFO1", "LFO2", "LFO3", "DELAY", "REVERB", "CHORUS", "COMP", "ARP", "ARP OFS 1-8", "ARP OFS 9-16"};
     return N[page];
 }
 
@@ -1114,9 +1116,18 @@ Panel::Slot Panel::slot(int k) const
     case P_DLY: return gl(G_DLY_TIM + k);
     case P_REV: return k < 7 ? gl(G_REV_PRE + k) : Slot();
     case P_CHR: return k < 7 ? gl(G_CHR_DEP + k) : Slot();
-    default: return k < 7 ? gl(G_CMP_THR + k) : gl(G_OVERDRIVE);
+    case P_ARP: {
+        static const int A[8] = {TP_ARP_MODE, TP_ARP_SPD, TP_ARP_RNG, TP_ARP_NLEN, TP_ARP_LEN, -1, -1, -1};
+        return A[k] < 0 ? Slot() : tr(A[k]);
+    }
+    case P_AOF1:
+    case P_AOF2: return tr(TP_ARP_OFS0 + (page - P_AOF1) * 8 + k);
+    case P_CMP: return k < 7 ? gl(G_CMP_THR + k) : gl(G_OVERDRIVE);
+    default: return Slot();
     }
 }
+
+bool Panel::arpOnSel() const { return choiceIndex(proc.param(pidx(sel(), TP_ARP_MODE))->get(), NAMODE) != AM_OFF; }
 
 int Panel::trackLength() const { return proc.engine().pat[proc.engine().patIndex.load()].t[sel()].length; }
 

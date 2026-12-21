@@ -26,12 +26,19 @@ enum TrackParam {
     TP_L2 = TP_L1 + 8,
     TP_L3 = TP_L2 + 8,
     TP_MACH = TP_L3 + 8, TP_FMACH, TP_POLY, TP_T_NOTE, TP_T_VEL, TP_T_LEN, TP_PORT,
-    NTP
+    /* the arpeggiator: mode, speed, range, note length, its length, then 16 note offsets */
+    TP_ARP_MODE, TP_ARP_SPD, TP_ARP_RNG, TP_ARP_NLEN, TP_ARP_LEN, TP_ARP_OFS0,
+    NTP = TP_ARP_OFS0 + 16
 };
 constexpr int NLOCKABLE = TP_MACH;        /* what a step may lock: every page */
 constexpr int NLFODST = TP_L1;            /* an LFO's destinations: the SYN, FLTR, AMP and FX pages and the sends */
 enum LfoKnob { L_SPD, L_MUL, L_FAD, L_DST, L_WAV, L_SPH, L_MOD, L_DEP };
 enum LfoWave { W_TRI, W_SIN, W_SQR, W_SAW, W_EXP, W_RMP, W_RND, NWAV };
+enum ArpMode { AM_OFF, AM_TRUE, AM_UP, AM_DOWN, AM_CYCLE, AM_SHUF, AM_RAND, NAMODE };
+constexpr int NARPSPD = 9;   /* 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2 1/1 */
+extern const char *const ARP_MODE_NAME[NAMODE];
+extern const char *const ARP_SPD_NAME[NARPSPD];
+extern const float ARP_SPD_Q[NARPSPD];
 enum LfoMode { LM_FREE, LM_TRIG, LM_HOLD, LM_ONE, LM_HALF, NLMODE };
 
 enum Global {
@@ -44,7 +51,8 @@ enum Global {
     NGLOBAL
 };
 
-enum Kind : uint8_t { K_U, K_BI, K_CHOICE, K_ONOFF, K_TIME, K_FREQ, K_PAN, K_BPM, K_SWING, K_NOTE, K_LEN, K_LDST, K_SYN };
+enum Kind : uint8_t { K_U, K_BI, K_CHOICE, K_ONOFF, K_TIME, K_FREQ, K_PAN, K_BPM, K_SWING, K_NOTE, K_LEN, K_LDST, K_SYN, K_ARPOFS };
+inline int arpOffset(float v) { return (int)std::lround(v * 24.0f) - 12; }   /* -12..+12 semitones */
 struct ParamDef {
     char id[24];          /* the host's id (stable: saved projects) */
     char name[48];        /* the host's name */

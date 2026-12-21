@@ -8,6 +8,12 @@
 
 namespace td
 {
+const char *const ARP_MODE_NAME[NAMODE] = {"OFF", "TRUE", "UP", "DOWN", "CYCLE", "SHUF", "RND"};
+const char *const ARP_SPD_NAME[NARPSPD] = {"1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", "1/1"};
+const float ARP_SPD_Q[NARPSPD] = {0.125f, 1.0f / 6.0f, 0.25f, 1.0f / 3.0f, 0.5f, 2.0f / 3.0f, 1.0f, 2.0f, 4.0f};
+static const char *const ARP_RNG_NAME[4] = {"1 OCT", "2 OCT", "3 OCT", "4 OCT"};
+static const char *const ARP_LEN_NAME[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"};
+
 const char *const WAVE_NAME[NWAV] = {"TRI", "SINE", "SQR", "SAW", "EXP", "RAMP", "RND"};
 const char *const LMODE_NAME[NLMODE] = {"FREE", "TRIG", "HOLD", "ONE", "HALF"};
 namespace
@@ -103,6 +109,14 @@ const std::vector<ParamDef> &params()
             add(T + "vel", N + "Trig Velocity", "VEL", 100.0f / 127.0f, K_U, 0, nullptr, t, TP_T_VEL);
             add(T + "len", N + "Trig Length", "LEN", 0.4f, K_LEN, 0, nullptr, t, TP_T_LEN);
             add(T + "port", N + "Portamento", "PORT", 0.0f, K_TIME, 0, nullptr, t, TP_PORT);
+            add(T + "arp_mode", N + "Arp Mode", "MODE", 0.0f, K_CHOICE, NAMODE, ARP_MODE_NAME, t, TP_ARP_MODE);
+            add(T + "arp_spd", N + "Arp Speed", "SPD", choiceValue(2, NARPSPD), K_CHOICE, NARPSPD, ARP_SPD_NAME, t, TP_ARP_SPD);
+            add(T + "arp_rng", N + "Arp Range", "RNG", 0.0f, K_CHOICE, 4, ARP_RNG_NAME, t, TP_ARP_RNG);
+            add(T + "arp_nlen", N + "Arp Note Length", "N.LEN", 0.5f, K_U, 0, nullptr, t, TP_ARP_NLEN);
+            add(T + "arp_len", N + "Arp Length", "LEN", 0.0f, K_CHOICE, 16, ARP_LEN_NAME, t, TP_ARP_LEN);
+            for (int o = 0; o < 16; ++o)
+                add(T + "arp_ofs" + std::to_string(o + 1), N + "Arp Offset " + std::to_string(o + 1), "OFS", 0.5f, K_ARPOFS, 0, nullptr, t,
+                    TP_ARP_OFS0 + o);
         }
         auto g = [&](const char *id, const char *name, const char *label, float def, Kind kind, int gi, int steps = 0, const char *const *ch = nullptr) {
             add(id, name, label, def, kind, steps, ch, -1, gi);
@@ -158,6 +172,7 @@ std::string paramText(int p, float v, int machine)
     case K_CHOICE:
     case K_ONOFF: return d.choices ? d.choices[choiceIndex(v, d.steps)] : std::to_string(choiceIndex(v, d.steps));
     case K_BI: std::snprintf(t, sizeof t, "%d", (int)std::lround(v * 127.0f) - 64); return t;
+    case K_ARPOFS: std::snprintf(t, sizeof t, "%+d", arpOffset(v)); return t;
     case K_PAN: {
         const int x = (int)std::lround(v * 127.0f) - 64;
         std::snprintf(t, sizeof t, x == 0 ? "C" : (x < 0 ? "L%d" : "R%d"), x < 0 ? -x : x);

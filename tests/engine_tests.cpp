@@ -242,6 +242,33 @@ int main()
         r.e->noteOn(5, 70, 0.5f);
         check(r.e->pat[0].t[5].s[8].type == TRIG_NONE, "live rec off: nothing written");
     }
+    /* the arpeggiator: a chord held plays its notes one by one, up, at the speed set (1/16 at 120 BPM: 8 a second) */
+    {
+        Run r;
+        r.e->setParam(pidx(2, TP_ARP_MODE), choiceValue(AM_UP, NAMODE));
+        r.e->setParam(pidx(2, TP_ARP_SPD), choiceValue(2, NARPSPD));
+        for (int nt : {67, 60, 64})
+            r.e->noteOn(2, nt, 0.8f);
+        std::vector<int> heard;
+        std::vector<float> L(64), R(64);
+        for (int i = 0; i < (int)(0.99f * 48000.0f) / 64; ++i) {
+            r.e->process(L.data(), R.data(), 64, r.tr);
+            for (int v = 0; v < NVOICE; ++v)
+                if (r.e->voiceTrack(v) == 2 && r.e->voiceAt(v).gated()) {
+                    const int nt = (int)std::lround(r.e->voiceAt(v).note);
+                    if (heard.empty() || heard.back() != nt) heard.push_back(nt);
+                }
+        }
+        check(heard.size() >= 7 && heard[0] == 60 && heard[1] == 64 && heard[2] == 67 && heard[3] == 60, "arp: up, 8 notes a second",
+              (double)heard.size());
+        for (int nt : {67, 60, 64})
+            r.e->noteOff(2, nt);
+        r.run(0.3f);
+        int on = 0;
+        for (int v = 0; v < NVOICE; ++v)
+            on += r.e->voiceTrack(v) == 2 && r.e->voiceAt(v).gated();
+        check(on == 0, "arp: keys up, it stops", on);
+    }
     /* the pattern's text form: everything comes back */
     {
         Pattern a, b;

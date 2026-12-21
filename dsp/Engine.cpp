@@ -360,6 +360,10 @@ void Engine::fire(int track, int stepI, long k, float curve, bool retrig)
     const double stepLen = 0.25 / SPEED_VALUES[std::min<int>(pat[patIndex.load()].t[track].speed, 6)];
     /* LEN: 1/8 step .. 128 steps (the top: as long as 128 steps, "INF" in all but name) */
     const float lenSec = (float)(0.125 * std::pow(2.0, lenIdx * 10.0) * stepLen * 60.0 / lastBpm);
+    if (arpOn(track)) {   /* the arpeggiator plays it, as long as its length */
+        arpAdd(track, note, std::min(1.0f, vel), arpQNow + lenSec * lastBpm / 60.0);
+        return;
+    }
     start(track, note, std::min(1.0f, vel), lenSec, &s);
     if (s.slide && !retrig)
         startSlide(track, stepI);
@@ -477,14 +481,19 @@ void Engine::noteOn(int track, int note, float vel)
 {
     if (track < 0 || track >= NTR)
         return;
-    start(track, note, vel, -1.0f, nullptr);
+    if (arpOn(track))
+        arpAdd(track, note, vel, -1.0);
+    else
+        start(track, note, vel, -1.0f, nullptr);
     recNoteOn(track, note, vel);
 }
 
 void Engine::noteOff(int track, int note)
 {
-    if (track >= 0 && track < NTR)
+    if (track >= 0 && track < NTR) {
         recNoteOff(track, note);
+        arpRemove(track, note);
+    }
     for (auto &sl : voice)
         if (sl.v.active() && sl.track == track && sl.key == note && sl.gateLeft < 0.0f)
             sl.v.release();
@@ -717,11 +726,123 @@ void Engine::recLock(int track, int p, float v)
     st.setLock(p, v);
 }
 
+/* ------------------------------------------------------------------------------------------- the arpeggiator --- */
+void Engine::arpAdd(int t, int note, float vel, double until)
+{
+    Arp &a = arp[t];
+    for (int i = 0; i < a.n; ++i)
+        if (a.note[i] == note) {   /* (held again: its time renewed) */
+            a.until[i] = until;
+            return;
+        }
+    if (a.n == 0) {   /* the first note: at once when stopped, on the grid while the pattern plays */
+        a.idx = 0, a.step = 0, a.dir = 1;
+        const double div = ARP_SPD_Q[choiceIndex(tp(t, TP_ARP_SPD), NARPSPD)];
+        a.next = running ? std::ceil(arpQNow / div - 1.0e-6) * div : arpQNow;
+    }
+    if (a.n < 16)
+        a.note[a.n] = note, a.until[a.n] = until, ++a.n;
+    a.vel = vel;
+}
+
+void Engine::arpRemove(int t, int note)
+{
+    Arp &a = arp[t];
+    for (int i = 0; i < a.n; ++i)
+        if (a.note[i] == note && a.until[i] < 0.0) {
+            for (int j = i; j + 1 < a.n; ++j)
+                a.note[j] = a.note[j + 1], a.until[j] = a.until[j + 1];
+            --a.n;
+            return;
+        }
+}
+
+void Engine::arpTick(int t)
+{
+    Arp &a = arp[t];
+    for (int i = 0; i < a.n;)   /* the sequencer's notes past their length go */
+        if (a.until[i] >= 0.0 && a.until[i] <= arpQNow + 1.0e-9) {
+            for (int j = i; j + 1 < a.n; ++j)
+                a.note[j] = a.note[j + 1], a.until[j] = a.until[j + 1];
+            --a.n;
+        } else
+            ++i;
+    if (a.n == 0)
+        return;
+    const int mode = choiceIndex(tp(t, TP_ARP_MODE), NAMODE), rng = choiceIndex(tp(t, TP_ARP_RNG), 4) + 1;
+    int base[16];
+    for (int i = 0; i < a.n; ++i)
+        base[i] = a.note[i];
+    if (mode != AM_TRUE)
+        std::sort(base, base + a.n);
+    int seq[64], m = 0;   /* the notes over the octaves */
+    for (int o = 0; o < rng; ++o)
+        for (int i = 0; i < a.n; ++i)
+            seq[m++] = base[i] + 12 * o;
+    int pick;
+    switch (mode) {
+    case AM_DOWN: pick = m - 1 - (a.idx % m); ++a.idx; break;
+    case AM_CYCLE: {   /* up, then down, the ends once */
+        const int period = std::max(1, 2 * m - 2), ph = a.idx % period;
+        pick = ph < m ? ph : period - ph;
+        ++a.idx;
+        break;
+    }
+    case AM_SHUF: {   /* each round every note once, in a new order */
+        const int ph = a.idx % m;
+        if (ph == 0) {
+            for (int i = 0; i < m; ++i)
+                a.order[i] = i;
+            for (int i = m - 1; i > 0; --i)
+                std::swap(a.order[i], a.order[(int)(rand01() * (float)(i + 1)) % (i + 1)]);
+        }
+        pick = a.order[std::min(ph, 63)];
+        ++a.idx;
+        break;
+    }
+    case AM_RAND: pick = (int)(rand01() * (float)m) % m; break;
+    default: pick = a.idx % m; ++a.idx; break;   /* TRUE (as played), UP */
+    }
+    const int len = choiceIndex(tp(t, TP_ARP_LEN), 16) + 1;
+    const int note = std::clamp(seq[pick] + arpOffset(tp(t, TP_ARP_OFS0 + a.step % len)), 0, 127);
+    ++a.step;
+    const double div = ARP_SPD_Q[choiceIndex(tp(t, TP_ARP_SPD), NARPSPD)];
+    const float nlen = 0.05f + 0.95f * tp(t, TP_ARP_NLEN);
+    start(t, note, a.vel, (float)(div * nlen * 60.0 / lastBpm), nullptr);
+}
+
+void Engine::arpSchedule(int n, const Transport &tr)
+{
+    const double bps = std::max(20.0, tr.bpm) / 60.0 / sr;
+    const double q0 = tr.playing ? tr.ppq : arpClock, q1 = q0 + bps * n;
+    for (int t = 0; t < NTR; ++t) {
+        Arp &a = arp[t];
+        if (!arpOn(t)) {
+            a.n = 0;
+            continue;
+        }
+        if (a.n == 0)
+            continue;
+        const double div = ARP_SPD_Q[choiceIndex(tp(t, TP_ARP_SPD), NARPSPD)];
+        if (a.next < q0 - div || a.next > q1 + 4.0 * div)   /* (the clock jumped: back on the grid) */
+            a.next = tr.playing ? std::ceil(q0 / div - 1.0e-6) * div : q0;
+        for (int g = 0; g < 64 && a.next < q1; ++g, a.next += div)
+            if (a.next >= q0 - 1.0e-9)
+                evs.push_back({(int)std::max(0.0, (a.next - q0) / bps), t, -1, 0, 1.0f, false});
+    }
+    if (!tr.playing)
+        arpClock = q1;
+    arpQNow = q0;
+}
+
 void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
 {
     ppqEnd = tr.ppq + (tr.playing ? tr.bpm / 60.0 / sr * n : 0.0);
     lastBpm = std::max(20.0, tr.bpm);
     schedule(n, tr);
+    arpSchedule(n, tr);
+    std::stable_sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.pos < b.pos; });
+    const double arpQ0 = arpQNow, arpBps = lastBpm / 60.0 / sr;
     std::memset(L, 0, sizeof(float) * (size_t)n);
     std::memset(R, 0, sizeof(float) * (size_t)n);
     size_t ei = 0;
@@ -729,7 +850,11 @@ void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
     float trackPeak[NTR] = {};
     for (int pos = 0; pos < n;) {
         while (ei < evs.size() && evs[ei].pos <= pos) {
-            fire(evs[ei].track, evs[ei].step, evs[ei].k, evs[ei].curve, evs[ei].retrig);
+            arpQNow = arpQ0 + evs[ei].pos * arpBps;
+            if (evs[ei].step < 0)
+                arpTick(evs[ei].track);
+            else
+                fire(evs[ei].track, evs[ei].step, evs[ei].k, evs[ei].curve, evs[ei].retrig);
             ++ei;
         }
         int c = std::min(CHUNK, n - pos);
