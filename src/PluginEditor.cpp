@@ -79,6 +79,12 @@ DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p),
         proc.uiView.store(bar.view);   /* it opens again where it was left */
     };
     if (const char *v = std::getenv("DG_VIEW")) proc.uiView.store(juce::jlimit(0, 2, std::atoi(v)));   /* (the snapshot tool's) */
+    if (const char *m = std::getenv("DG_MACH")) {   /* (the snapshot tool's: track 1 on this machine, RIFT on) */
+        proc.param(td::gidx(td::G_OS))->setValueNotifyingHost(1.0f);
+        const int mi = juce::jlimit(0, td::NMACH - 1, std::atoi(m));
+        proc.param(td::pidx(0, td::TP_MACH))->setValueNotifyingHost(td::choiceValue(mi, td::NMACH));
+        for (int k = 0; k < 32; ++k) proc.param(td::pidx(0, td::TP_SYN0 + k))->setValueNotifyingHost(td::SYN_DEF[mi][k]);
+    }
     if (proc.uiView.load() != 0) { bar.view = juce::jlimit(0, 2, proc.uiView.load()); bar.onView(); }
     addAndMakeVisible(kofi);
     zoom = std::make_unique<szoom::Driver>(holder, panel, (float)dgui::Panel::W, (float)dgui::Panel::H, juce::Colour(0xffff6a2c),
