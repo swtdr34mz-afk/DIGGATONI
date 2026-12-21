@@ -108,9 +108,10 @@ int main()
                 auto d = [&](int vp) { return params()[t * NTP + TP_V0 + vp].def; };
                 amp = amp && d(VP_A_MODE) == 1.0f && std::fabs(d(VP_A_ATK) - 8.0f / 127.0f) < 1e-6f && d(VP_A_HLD) == 1.0f
                       && std::fabs(d(VP_A_DEC) - 32.0f / 127.0f) < 1e-6f && d(VP_A_SUS) == 1.0f
-                      && std::fabs(d(VP_A_REL) - 24.0f / 127.0f) < 1e-6f && d(VP_F_FRQ) == 1.0f;
+                      && std::fabs(d(VP_A_REL) - 24.0f / 127.0f) < 1e-6f && d(VP_F_FRQ) == 1.0f
+                      && params()[t * NTP + TP_POLY].def == 1.0f;
             }
-            check(amp, "defaults: every track starts with the init amp (ADSR, ATK 8, DEC 32, SUS full, REL 24) and the filter open");
+            check(amp, "defaults: every track starts with the init amp (ADSR, ATK 8, DEC 32, SUS full, REL 24) and the filter open, POLY");
         }
         /* the ratio lists exactly as the DN2 firmware holds them */
         check(NRATIO_C == 19 && RATIO_C[3] == 1.0f && RATIO_C[18] == 16.0f, "ratio C: 19 steps, 0.25..16", NRATIO_C);

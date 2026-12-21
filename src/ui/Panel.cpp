@@ -748,7 +748,7 @@ struct Panel::Display : juce::Component
     static int glyphH(Style st) { return st == BOLD ? 10 : st == SMALL ? 5 : 14; }
     int textW(const juce::String &s, Style st) const
     {
-        if (st == THIN) return s.length() * 6 - 1;
+        if (st == THIN) return (s.length() * 6 - 1) * 2;
         const int k = st == BOLD ? 2 : 1;
         int w = 0;
         for (int i = 0; i < s.length(); ++i) {
@@ -761,6 +761,8 @@ struct Panel::Display : juce::Component
     {
         const juce::String s = (st == THIN ? s0 : s0.toUpperCase()).substring(0, maxChars);
         const uint8_t v = inv ? 0 : 255;
+        if (st != SMALL)
+            X &= ~1, Y &= ~1;   /* (on whole display pixels, so each dot is one square) */
         if (st == THIN) {
             for (int i = 0; i < s.length(); ++i) {
                 int ch = (int)s[i];
@@ -769,7 +771,8 @@ struct Panel::Display : juce::Component
                 const uint8_t *gl = low ? trui::DOTFONT_LOWER[ch - 'a'] : trui::DOTFONT[ch - 32];
                 for (int r = 0; r < 7; ++r)
                     for (int c = 0; c < 5; ++c)
-                        if ((gl[r] >> (4 - c)) & 1) { hdot(X + i * 6 + c, Y + 2 * r, v); hdot(X + i * 6 + c, Y + 2 * r + 1, v); }
+                        if ((gl[r] >> (4 - c)) & 1)
+                            for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) hdot(X + (i * 6 + c) * 2 + dx, Y + 2 * r + dy, v);
             }
             return textW(s, st);
         }
@@ -1095,18 +1098,35 @@ struct Panel::Display : juce::Component
             juce::Graphics ig(lit);
             ig.fillAll(juce::Colour(0xff05070b));
             const float cw = (float)W / (float)PW, ch = (float)Hh / (float)PH;
-            /* the glow: each lit pixel a soft halo, then the pixel itself with a hairline gap */
-            /* (an OLED: solid, sharp pixels with no grid between them, only a faint bloom around the lit ones) */
-            ig.setColour(OLED.withAlpha(0.06f));
-            for (int y = 0; y < PH; ++y)
-                for (int x = 0; x < PW; ++x)
-                    if (px[y][x]) ig.fillRect(((float)x - 0.5f) * cw, ((float)y - 0.5f) * ch, cw * 2.0f, ch * 2.0f);
-            for (int y = 0; y < PH; ++y)
-                for (int x = 0; x < PW; ++x)
-                    if (px[y][x]) {
-                        ig.setColour(OLED.withAlpha((float)px[y][x] / 255.0f));
-                        ig.fillRect(std::floor((float)x * cw), std::floor((float)y * ch), std::ceil(cw + 0.5f), std::ceil(ch + 0.5f));
+            /* the pixels: a whole display pixel (2 x 2 fine, all lit) one square with a thin gap round it, so letters
+               read as single dots as on the DN2; the fine ones (two-line values) plain; edges snapped to whole
+               device pixels so no seams run through a dot */
+            auto X = [&](int x) { return (int)std::lround((float)x * cw); };
+            auto Y = [&](int y) { return (int)std::lround((float)y * ch); };
+            /* (the gap ~14 % of a display pixel; under one device pixel it is a 1-pixel line, only partly dark) */
+            const float gapF = cw * 2.0f * 0.14f;
+            const int gap = juce::jmax(1, (int)std::floor(gapF));
+            const float gapA = juce::jmin(1.0f, gapF);
+            const juce::Colour bg(0xff05070b);
+            for (int y = 0; y < PH; y += 2)
+                for (int x = 0; x < PW; x += 2) {
+                    const uint8_t a = px[y][x];
+                    if (a && px[y][x + 1] == a && px[y + 1][x] == a && px[y + 1][x + 1] == a) {
+                        ig.setColour(OLED.withAlpha((float)a / 255.0f));
+                        const int x0 = X(x), y0 = Y(y), w = X(x + 2) - x0, h = Y(y + 2) - y0;
+                        ig.fillRect(x0, y0, w, h);
+                        ig.setColour(bg.withAlpha(gapA));
+                        ig.fillRect(x0 + w - gap, y0, gap, h);
+                        ig.fillRect(x0, y0 + h - gap, w - gap, gap);
+                        continue;
                     }
+                    for (int dy = 0; dy < 2; ++dy)
+                        for (int dx = 0; dx < 2; ++dx)
+                            if (const uint8_t v = px[y + dy][x + dx]) {
+                                ig.setColour(OLED.withAlpha((float)v / 255.0f));
+                                ig.fillRect(X(x + dx), Y(y + dy), juce::jmax(1, X(x + dx + 1) - X(x + dx)), juce::jmax(1, Y(y + dy + 1) - Y(y + dy)));
+                            }
+                }
         }
         g.drawImage(lit, b);
         /* the glass over it: the same sheet as over the frame (drawn once into a picture) */

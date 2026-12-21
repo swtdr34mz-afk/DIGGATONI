@@ -113,7 +113,7 @@ const std::vector<ParamDef> &params()
             }
             add(T + "mach", N + "Machine", "MACH", choiceValue(m, NMACH), K_CHOICE, NMACH, MACH_CH, t, TP_MACH);
             add(T + "fmach", N + "Filter Machine", "FLTR", 0.0f, K_CHOICE, NFMACH, FMACH_CH, t, TP_FMACH);
-            add(T + "poly", N + "Voice Mode", "VOIC", drum ? 0.0f : 1.0f, K_CHOICE, 2, POLY, t, TP_POLY);
+            add(T + "poly", N + "Voice Mode", "VOIC", 1.0f, K_CHOICE, 2, POLY, t, TP_POLY);   /* POLY on every track, drums too */
             add(T + "note", N + "Trig Note", "NOTE", 60.0f / 127.0f, K_NOTE, 0, nullptr, t, TP_T_NOTE);
             add(T + "vel", N + "Trig Velocity", "VEL", 100.0f / 127.0f, K_U, 0, nullptr, t, TP_T_VEL);
             add(T + "len", N + "Trig Length", "LEN", 0.4f, K_LEN, 0, nullptr, t, TP_T_LEN);

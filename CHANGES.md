@@ -1,4 +1,6 @@
 ## Unreleased
+- Every track starts in POLY, drum tracks included.
+- Screen: every dot one display pixel with a thin gap like the hardware's OLED, the page titles in the 5 x 7 font at full size (readable again), no bloom.
 - FM DRUM: 48 transients instead of 4 - the hardware's 31 rebuilt from a recording (no samples, small spectrograms played as filtered noise and tones), plus 17 new ones (RIM, STICK, WOOD, METAL, SNAP, CHICK, AIR, ZAP, LASER, DROP, SUB, BEATER, TAPE, BIT, CRACKLE, GLITCH, THUMP+).
 - FM TONE: the eight algorithms rebuilt exactly as the manual draws them (routing, feedback, X/Y outputs).
 - FM TONE init: a bare sine at the note with LEV A/B at 0, level matched to a Digitone II recording.
