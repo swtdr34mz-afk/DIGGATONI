@@ -202,6 +202,7 @@ Engine::Engine()
 void Engine::prepare(float sampleRate)
 {
     sr = sampleRate;
+    resetLimiter();
     for (auto &s : voice)
         s.v.prepare(sr);
     dlyL.assign((size_t)(sr * 8.5f), 0.0f), dlyR.assign(dlyL.size(), 0.0f);
@@ -471,6 +472,7 @@ int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
     }
     float k[NLOCKABLE];
     knobsFor(sl, k, 0.0f);
+    sl.v.bpm = (float)lastBpm;
     sl.v.start(machineOf(track), choiceIndex(tp(track, TP_FMACH), NFMACH), k, (float)note, vel, (uint32_t)(order * 2654435761u + 1u));
     flash.fetch_or(1u << track);
     idleSamples = 0;
@@ -517,7 +519,8 @@ void Engine::panic()
     for (auto &a : ap)
         std::fill(a.begin(), a.end(), 0.0f);
     dlyHL = dlyHR = dlyLL = dlyLR = 0.0f;
-    cmpEnv = 0.0f, dcL = dcR = dcXL = dcXR = 0.0f, limGain = 1.0f;
+    cmpEnv = 0.0f, dcL = dcR = dcXL = dcXR = 0.0f;
+    resetLimiter();
 }
 
 /* a voice's knobs now: the track's, its locks (and slides), its LFOs */
@@ -955,6 +958,7 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
     const float od = gp(G_OVERDRIVE), odG = 1.0f + od * od * 12.0f;
     const float mVol = std::pow(gp(G_VOLUME) / 0.79f, 2.0f);
     const float lim = 0.7079f;   /* -3 dBFS */
+    const float limRel = 1.0f / (0.9f * sr);
     for (int i = 0; i < n; ++i) {
         /* chorus */
         float cl = bC[0][(size_t)i], cr = bC[1][(size_t)i];
@@ -1049,12 +1053,23 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
             panic();
             l = r = 0.0f;
         }
-        const float pk = std::max(std::fabs(l), std::fabs(r)) * limGain;
-        if (pk > lim)
-            limGain *= lim / pk;
+        /* it looks ahead: the gain is down, smoothly, before the peak leaves; it holds, then comes back over 0.9 s */
+        const float need = std::min(1.0f, lim / std::max(1.0e-6f, std::max(std::fabs(l), std::fabs(r))));
+        if (need < limGain + 0.02f)
+            limHold = limN + (int)(0.15f * sr);
+        if (need < limGain)
+            limGain = need;
+        else if (limHold > 0)
+            --limHold;
         else
-            limGain = std::min(1.0f, limGain + (1.0f - limGain) * 0.0002f);
-        L[i] = l * limGain, R[i] = r * limGain;
+            limGain += (1.0f - limGain) * limRel;
+        const size_t w = (size_t)limW;
+        limSum += (double)limGain - (double)limG[w];
+        limG[w] = limGain;
+        const float dl = limL[w], dr = limR[w], g2 = (float)(limSum / limN);
+        limL[w] = l, limR[w] = r;
+        limW = (limW + 1) % limN;
+        L[i] = std::clamp(dl * g2, -lim, lim), R[i] = std::clamp(dr * g2, -lim, lim);
     }
 }
 } // namespace td

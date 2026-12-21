@@ -79,6 +79,7 @@ void DgProcessor::prepareToPlay(double sampleRate, int)
 {
     sr = sampleRate;
     eng->prepare((float)sr);
+    setLatencySamples(Engine::latencyFor((float)sr));
 }
 
 void DgProcessor::timerCallback()

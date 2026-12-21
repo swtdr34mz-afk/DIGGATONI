@@ -3,9 +3,7 @@
 /* DIGGATONI's voice, without JUCE: one note of one track.
  *
  * The source is one of four MACHINES, each with four SYN pages of eight knobs:
- *   FM TONE   four operators (C, A, B1, B2), eight algorithms with two outputs (X, Y) mixed by MIX, ratios from
- *             lists, HARM (each operator's shape from odd harmonics through sine to all of them), detune, feedback,
- *             an envelope each for A's and the Bs' modulation (attack, decay to an END level, LEV)
+ *   FM TONE   four operators (C, A, B1, B2) at twice the rate: dsp/FmTone.h
  *   FM DRUM   a body (C, pitch swept by STIM / SDEP) modulated by A and B with their own decays, a wavefolder, and a
  *             noise / transient part for the stick and the snare wires
  *   WAVETONE  two oscillators morphing through a table of shapes, phase distortion, ring mod or hard sync, a noise part
@@ -24,6 +22,8 @@
 #include "rift/Spall.h"
 #include "rift/Strata.h"
 #include "rift/Junction.h"
+#include "Transient.h"
+#include "FmTone.h"
 #include <memory>
 
 namespace td
@@ -90,6 +90,7 @@ public:
     bool gated() const { return gate; }
     float note = 60.0f;
     float age = 0.0f;        /* seconds since the note on */
+    float bpm = 120.0f;      /* the tempo (FM TONE's envelope delays) */
 
 private:
     float sr = 48000.0f, dt = 1.0f / 48000.0f;
@@ -140,6 +141,8 @@ private:
     rift::spall::Voice spl;
     rift::strata::Voice str;
     rift::junction::Voice jnc;
+    FmTone fmt;            /* FM TONE's operators */
+    TransientPlayer trp;   /* FM DRUM's transient */
     float riftVel = 1.0f;
     bool riftTrig = false;
     bool orgTrig = false;

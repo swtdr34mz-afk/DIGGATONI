@@ -123,7 +123,7 @@ int main(int argc, char **argv)
                 v.release();
             run(p.gap);
         }
-        run(1.5f);
+        run(4.0f);   /* (the amp release as measured on a DN2: REL 0.7 rings ~2.5 s) */
         float pk = 0.0f;
         bool finite = true;
         for (size_t i = 0; i < L.size(); ++i) {

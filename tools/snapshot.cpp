@@ -69,6 +69,12 @@ int main(int argc, char **argv)
         for (int i = 0; i < 2; ++i)
             proc->processBlock(b, m);
     }
+    if (const char *m = std::getenv("DG_MACH")) {   /* (track 1 on this machine before the editor opens) */
+        proc->param(td::pidx(0, td::TP_MACH))->setValueNotifyingHost(td::choiceValue(std::atoi(m), td::NMACH));
+        juce::AudioBuffer<float> b(2, 512);
+        juce::MidiBuffer mm;
+        for (int i = 0; i < 4; ++i) proc->processBlock(b, mm);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc->createEditor());
     auto *dg = dynamic_cast<DgEditor *>(ed.get());
     ed->setSize((int)(dgui::Panel::W * scale), (int)((dgui::Panel::H + dgui::Bar::H) * scale));

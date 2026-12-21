@@ -132,7 +132,7 @@ inline void dotText(juce::Graphics &g, const juce::String &t, juce::Rectangle<fl
     }
     g.setColour(col.withAlpha(0.045f));
     g.fillPath(off);
-    if (!on) { g.setColour(col.withAlpha(0.3f)); g.fillPath(lit); return; }
+    if (!on) { g.setColour(col.withAlpha(0.68f)); g.fillPath(lit); return; }
     g.setColour(col.withAlpha(0.16f));
     g.strokePath(lit, juce::PathStrokeType(2.2f));
     g.setColour(col.withAlpha(0.95f));

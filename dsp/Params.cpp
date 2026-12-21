@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include <algorithm>
 #include "Params.h"
+#include "Dn2Trans.h"
 #include "rift/Junction.h"
 #include <cmath>
 #include <cstdio>
@@ -68,10 +69,10 @@ const std::vector<ParamDef> &params()
                     SYN_DEF[m][k], K_SYN, 0, nullptr, t, TP_SYN0 + k);
             const int V = TP_V0;
             add(T + "f_atk", N + "Filter Attack", "ATK", 0.0f, K_TIME, 0, nullptr, t, V + VP_F_ATK);
-            add(T + "f_dec", N + "Filter Decay", "DEC", 0.4f, K_TIME, 0, nullptr, t, V + VP_F_DEC);
+            add(T + "f_dec", N + "Filter Decay", "DEC", 0.12f, K_TIME, 0, nullptr, t, V + VP_F_DEC);
             add(T + "f_sus", N + "Filter Sustain", "SUS", 0.0f, K_U, 0, nullptr, t, V + VP_F_SUS);
-            add(T + "f_rel", N + "Filter Release", "REL", 0.3f, K_TIME, 0, nullptr, t, V + VP_F_REL);
-            add(T + "f_frq", N + "Filter Frequency", "FREQ", drum ? 1.0f : 0.8f, K_FREQ, 0, nullptr, t, V + VP_F_FRQ);
+            add(T + "f_rel", N + "Filter Release", "REL", 0.12f, K_TIME, 0, nullptr, t, V + VP_F_REL);
+            add(T + "f_frq", N + "Filter Frequency", "FREQ", 1.0f, K_FREQ, 0, nullptr, t, V + VP_F_FRQ);
             add(T + "f_res", N + "Filter Resonance", "RESO", 0.0f, K_U, 0, nullptr, t, V + VP_F_RES);
             add(T + "f_typ", N + "Filter Type", "TYPE", 0.0f, K_U, 0, nullptr, t, V + VP_F_TYP);
             add(T + "f_env", N + "Filter Env Depth", "ENV", 0.5f, K_BI, 0, nullptr, t, V + VP_F_ENV);
@@ -81,13 +82,13 @@ const std::vector<ParamDef> &params()
             add(T + "f_wid", N + "Width", "WDTH", 1.0f, K_U, 0, nullptr, t, V + VP_F_WID);
             add(T + "f_bwrt", N + "Base-Width Routing", "BW.RT", 0.0f, K_CHOICE, 2, PREPOST, t, V + VP_F_BWRT);
             add(T + "f_rst", N + "Filter Env Reset", "RSET", 1.0f, K_ONOFF, 2, ONOFF, t, V + VP_F_RST);
-            add(T + "a_atk", N + "Amp Attack", "ATK", 0.0f, K_TIME, 0, nullptr, t, V + VP_A_ATK);
-            add(T + "a_hld", N + "Amp Hold", "HOLD", drum ? 0.0f : 1.0f, K_U, 0, nullptr, t, V + VP_A_HLD);
-            add(T + "a_dec", N + "Amp Decay", "DEC", 0.45f, K_TIME, 0, nullptr, t, V + VP_A_DEC);
+            add(T + "a_atk", N + "Amp Attack", "ATK", 8.0f / 127.0f, K_TIME, 0, nullptr, t, V + VP_A_ATK);
+            add(T + "a_hld", N + "Amp Hold", "HOLD", 1.0f, K_U, 0, nullptr, t, V + VP_A_HLD);
+            add(T + "a_dec", N + "Amp Decay", "DEC", 32.0f / 127.0f, K_TIME, 0, nullptr, t, V + VP_A_DEC);
             add(T + "a_sus", N + "Amp Sustain", "SUS", 1.0f, K_U, 0, nullptr, t, V + VP_A_SUS);
-            add(T + "a_rel", N + "Amp Release", "REL", 0.35f, K_TIME, 0, nullptr, t, V + VP_A_REL);
+            add(T + "a_rel", N + "Amp Release", "REL", 24.0f / 127.0f, K_TIME, 0, nullptr, t, V + VP_A_REL);
             add(T + "a_rst", N + "Amp Env Reset", "RSET", 1.0f, K_ONOFF, 2, ONOFF, t, V + VP_A_RST);
-            add(T + "a_mode", N + "Amp Mode", "MODE", drum ? 0.0f : 1.0f, K_CHOICE, 2, AMPMODE, t, V + VP_A_MODE);
+            add(T + "a_mode", N + "Amp Mode", "MODE", 1.0f, K_CHOICE, 2, AMPMODE, t, V + VP_A_MODE);
             add(T + "pan", N + "Pan", "PAN", 0.5f, K_PAN, 0, nullptr, t, V + VP_PAN);
             add(T + "vol", N + "Volume", "VOL", 0.79f, K_U, 0, nullptr, t, V + VP_VOL);
             add(T + "x_br", N + "Bit Reduction", "BR", 0.0f, K_U, 0, nullptr, t, V + VP_X_BR);
@@ -112,7 +113,7 @@ const std::vector<ParamDef> &params()
             }
             add(T + "mach", N + "Machine", "MACH", choiceValue(m, NMACH), K_CHOICE, NMACH, MACH_CH, t, TP_MACH);
             add(T + "fmach", N + "Filter Machine", "FLTR", 0.0f, K_CHOICE, NFMACH, FMACH_CH, t, TP_FMACH);
-            add(T + "poly", N + "Voice Mode", "VOIC", drum ? 0.0f : 1.0f, K_CHOICE, 2, POLY, t, TP_POLY);
+            add(T + "poly", N + "Voice Mode", "VOIC", 1.0f, K_CHOICE, 2, POLY, t, TP_POLY);   /* POLY on every track, drums too */
             add(T + "note", N + "Trig Note", "NOTE", 60.0f / 127.0f, K_NOTE, 0, nullptr, t, TP_T_NOTE);
             add(T + "vel", N + "Trig Velocity", "VEL", 100.0f / 127.0f, K_U, 0, nullptr, t, TP_T_VEL);
             add(T + "len", N + "Trig Length", "LEN", 0.4f, K_LEN, 0, nullptr, t, TP_T_LEN);
@@ -218,9 +219,13 @@ std::string paramText(int p, float v, int machine)
             return t;
         }
         if (machine == M_FMTONE && d.tp == 3) { /* B1 and B2: B2 runs up to 16, wraps, and B1 steps */
-            const int b = listIndex(v, NRATIO_AB * NRATIO_AB);
-            std::snprintf(t, sizeof t, "%g:%g", RATIO_AB[b / NRATIO_AB], RATIO_AB[b % NRATIO_AB]);
+            const int b = listIndex(v, NRATIO_B);
+            std::snprintf(t, sizeof t, "%g:%g", RATIO_C[b / NRATIO_C], RATIO_C[b % NRATIO_C]);
             return t;
+        }
+        if (machine == M_FMTONE && d.tp == 4) {
+            std::snprintf(t, sizeof t, "%+.0f", (v - 0.5f) * 52.0f);
+            return std::fabs(v - 0.5f) < 0.0095f ? "0" : t;
         }
         if (machine == M_JUNCTION && (d.tp == 0 || (d.tp >= 24 && d.tp < 32))) return rift::junction::ctlText(d.tp, (int)std::lround(v * 127.0f));
         if (machine == M_CONTOUR && d.tp == 8) return rift::contour::surfName((int)std::lround(v * 127.0f));
@@ -234,6 +239,7 @@ std::string paramText(int p, float v, int machine)
         if (machine == M_FASCIA && d.tp < 32) {
             if (const char *ch = rift::fascia::ctlText(d.tp, (int)std::lround(v * 127.0f))) return ch;
         }
+        if (machine == M_FMDRUM && d.tp == 26) return TR_NAME[listIndex(v, TR_NUM)];
         if (machine == M_FMDRUM && d.tp == 0) {   /* TUNE: semitones from the note */
             std::snprintf(t, sizeof t, "%+d", std::clamp((int)std::lround(v * 127.0f) - 64, -60, 60));
             return t;

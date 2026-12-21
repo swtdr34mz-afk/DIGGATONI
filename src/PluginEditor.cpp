@@ -114,6 +114,7 @@ DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p),
         proc.param(td::pidx(0, td::TP_MACH))->setValueNotifyingHost(td::choiceValue(mi, td::NMACH));
         for (int k = 0; k < 32; ++k) proc.param(td::pidx(0, td::TP_SYN0 + k))->setValueNotifyingHost(td::SYN_DEF[mi][k]);
     }
+    if (const char *pg = std::getenv("DG_PAGE")) panel.page = (dgui::Panel::Page)juce::jlimit(0, (int)dgui::Panel::NPAGE - 1, std::atoi(pg));   /* (the snapshot tool's) */
     if (proc.uiView.load() != 0) { bar.view = juce::jlimit(0, 2, proc.uiView.load()); bar.onView(); }
     addAndMakeVisible(kofi);
     addAndMakeVisible(help);

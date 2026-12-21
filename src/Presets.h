@@ -82,15 +82,19 @@ inline const std::vector<Factory> &factory()
     static const std::vector<Factory> f = [] {
         const int V = TP_V0;
         auto c = [](int i, int n) { return choiceValue(i, n); };
-        auto ratioB = [](int b1, int b2) { return (float)(b1 * NRATIO_AB + b2) / (float)(NRATIO_AB * NRATIO_AB - 1); };
+        auto ratioB = [](int b1, int b2) { return (float)(b1 * NRATIO_C + b2) / (float)(NRATIO_B - 1); };
         auto cc = [](int v) { return (float)v / 127.0f; };
         std::vector<Factory> v;
-        v.push_back({"INIT PATCH", M_FMTONE, {}});
+        /* INIT: the Digitone II's init sound on any track (its amp as the screen shows it: ADSR, ATK 0, full sustain) */
+        v.push_back({"INIT PATCH", M_FMTONE,
+                     {{V + VP_A_MODE, c(1, 2)}, {V + VP_A_ATK, 8.0f / 127.0f}, {V + VP_A_HLD, 1.0f}, {V + VP_A_DEC, 32.0f / 127.0f},
+                      {V + VP_A_SUS, 1.0f}, {V + VP_A_REL, 24.0f / 127.0f}, {V + VP_F_FRQ, 1.0f}, {V + VP_F_RES, 0.0f},
+                      {V + VP_F_DEC, 0.12f}, {V + VP_F_REL, 0.12f}, {V + VP_F_ENV, 0.5f}, {TP_POLY, c(1, 2)}}});
         /* POLY: an FM electric piano with a glassy tine on top - A on C for the body, B2 at 14 over B1 for the bell,
            the bell's envelope short; a touch of drive, chorus and room */
         v.push_back({"SIGNATURE POLY", M_FMTONE,
-                     {{0, c(0, 8)}, {1, 3.0f / 18.0f}, {2, 3.0f / 35.0f}, {3, ratioB(3, 33)}, {4, 0.5f}, {5, 0.18f}, {6, 0.08f}, {7, 0.36f},
-                      {8, 0.0f}, {9, 0.42f}, {10, 0.12f}, {11, 0.5f}, {12, 0.0f}, {13, 0.22f}, {14, 0.0f}, {15, 0.42f},
+                     {{0, c(1, 8)}, {1, 3.0f / 18.0f}, {2, 3.0f / 35.0f}, {3, ratioB(3, 16)}, {4, 0.5f}, {5, 0.4f}, {6, 0.08f}, {7, 0.3f},
+                      {8, 0.0f}, {9, 0.52f}, {10, 0.4f}, {11, 0.56f}, {12, 0.0f}, {13, 0.32f}, {14, 0.3f}, {15, 0.56f},
                       {28, 0.45f}, {29, 0.4f}, {30, 0.4f},
                       {V + VP_F_FRQ, 0.78f}, {V + VP_F_RES, 0.08f}, {V + VP_F_ENV, 0.58f}, {V + VP_F_DEC, 0.45f},
                       {V + VP_A_ATK, 0.0f}, {V + VP_A_HLD, 1.0f}, {V + VP_A_DEC, 0.62f}, {V + VP_A_SUS, 0.42f}, {V + VP_A_REL, 0.5f},

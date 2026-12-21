@@ -1,4 +1,11 @@
 ## Unreleased
+- FM TONE rebuilt from the ground up: algorithms, ratios, HARM, detune, feedback, envelopes, delays and key tracking follow the Digitone II's own curves, checked knob by knob. INIT is now the original's bare sine.
+- Loud chords no longer crackle: more headroom and a smooth output guard.
+- Velocity has the original's range on every machine, and the four stock machines sit at the original's levels against each other.
+- FM DRUM: 48 transients instead of 4.
+- Every track starts in POLY, with the original's INIT settings for amp and filter.
+- New screen in the look of the original: pixel for pixel, with pictures for the knobs and envelopes drawn over the pages.
+- SEQ view: the beats stand out - steps 1-4 and 9-12 in colour, 5-8 and 13-16 grey. Names are easier to read.
 
 ## 1.0
 - First release: an FM groovebox in the spirit of the Digitone II – sixteen tracks, four machines (FM TONE, FM DRUM, WAVETONE, SWARMER) measured against the real one, six filter machines, three LFOs and an arpeggiator per track, the sequencer with trig conditions, parameter locks, retrigs, micro timing and slides, chains, song mode, live recording, delay, reverb, chorus and a compressor; INIT plus three SIGNATURE sounds, your own sounds in folders; kits: every pattern keeps its own sixteen sounds, PERFORM KIT keeps them across pattern changes, kits saved and loaded from the KIT menu. OS RIFT: the eight machines of RIFT by de_patterning, 32 voices a track.

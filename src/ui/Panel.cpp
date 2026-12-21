@@ -4,6 +4,7 @@
 #include "Render.h"
 #include "Art.h"
 #include "DotFont.h"
+#include "Font45.h"
 #include "BinaryData.h"
 #include "../SwtdGesture.h"
 #include <cmath>
@@ -29,7 +30,7 @@ namespace
 {
 /* the colours: the print (white, the second functions in a warm sand), ONE glow for everything lit: tomato orange */
 const juce::Colour PRINT_W(0xffece8e2), MINT(0xffe8c8a0), GLOW(0xffff6a2c), GLOW_HOT(0xffffb487);
-const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xffffd9b8), CYAN = GLOW;
+const juce::Colour KEY_LIT = GLOW, REC_RED = GLOW, PLAY_GREEN = GLOW, OLED(0xfff7e21e), CYAN = GLOW;
 /* the lights in the colours of the hardware manual's cover art: pink, teal, lime, ochre, violet, orange. Each light
  * has its own place in the spectrum; now and then they glitch: for a few frames every light jumps to a random one of
  * the six, then all of them move one colour on (glitch::tick, from the panel's timer; UI thread only) */
@@ -725,27 +726,74 @@ struct Panel::Display : juce::Component
     juce::Image glass, lit;
     float glassScale = 0.0f;
     uint64_t litHash = 0;
-    uint8_t px[64][128] = {};
+    /* the screen at twice its drawing grid: the pictures are drawn on the 128 x 64 grid (each dot 2 x 2), the
+       letters on the fine one, as the Digitone II draws them - bold labels, a thin title */
+    static constexpr int PW = 256, PH = 128;
+    uint8_t px[PH][PW] = {};
     explicit Display(Panel &pn) : panel(pn) { setBounds(L::OLED.getSmallestIntegerContainer()); }
     void clear() { std::memset(px, 0, sizeof px); }
-    void dot(int x, int y, uint8_t v = 255) { if (x >= 0 && x < 128 && y >= 0 && y < 64) px[y][x] = v; }
+    void hdot(int x, int y, uint8_t v = 255) { if (x >= 0 && x < PW && y >= 0 && y < PH) px[y][x] = v; }
+    void dot(int x, int y, uint8_t v = 255) { hdot(2 * x, 2 * y, v); hdot(2 * x + 1, 2 * y, v); hdot(2 * x, 2 * y + 1, v); hdot(2 * x + 1, 2 * y + 1, v); }
     void fill(int x0, int y0, int w, int h, uint8_t v = 255) { for (int y = y0; y < y0 + h; ++y) for (int x = x0; x < x0 + w; ++x) dot(x, y, v); }
-    int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21)
+    /* a filled bar with its four corners rounded off (the header's boxes) */
+    void bar(int x0, int y0, int w, int h)
     {
-        const juce::String s = s0.toUpperCase().substring(0, maxChars);
+        fill(x0, y0, w, h);
+        const int X0 = 2 * x0, Y0 = 2 * y0, X1 = 2 * (x0 + w) - 1, Y1 = 2 * (y0 + h) - 1;
+        for (auto [x, y] : {std::pair{X0, Y0}, {X1, Y0}, {X0, Y1}, {X1, Y1}}) hdot(x, y, 0);
+    }
+    /* letters: the screen's own 5-row font (labels and values: each dot 2 x 2 fine dots; SMALL: 1 x 1, for two
+       lines in a box) or the thin title font (5 x 7, one fine dot wide, two high) */
+    enum Style { BOLD, THIN, SMALL };
+    static int glyphH(Style st) { return st == BOLD ? 10 : st == SMALL ? 5 : 14; }
+    int textW(const juce::String &s, Style st) const
+    {
+        if (st == THIN) return (s.length() * 6 - 1) * 2;
+        const int k = st == BOLD ? 2 : 1;
+        int w = 0;
         for (int i = 0; i < s.length(); ++i) {
-            int ch = (int)s[i];
-            if (ch < 32 || ch > 95) ch = '?';
-            const uint8_t *gl = trui::DOTFONT[ch - 32];
-            for (int r = 0; r < 7; ++r)
-                for (int c = 0; c < 5; ++c) {
-                    const bool on = (gl[r] >> (4 - c)) & 1;
-                    if (on != inv) dot(x + i * 6 + c, y + r);
-                    else if (inv) dot(x + i * 6 + c, y + r, 0);
-                }
-            if (inv) for (int r = 0; r < 7; ++r) dot(x + i * 6 + 5, y + r);
+            const auto *g = trui::glyph45((char)juce::CharacterFunctions::toUpperCase(s[i]));
+            w += ((g != nullptr ? g->w : 3) + 1) * k;
         }
-        return x + s.length() * 6;
+        return juce::jmax(0, w - k);
+    }
+    int strS(const juce::String &s0, int X, int Y, Style st, bool inv, int maxChars)
+    {
+        const juce::String s = (st == THIN ? s0 : s0.toUpperCase()).substring(0, maxChars);
+        const uint8_t v = inv ? 0 : 255;
+        if (st != SMALL)
+            X &= ~1, Y &= ~1;   /* (on whole display pixels, so each dot is one square) */
+        if (st == THIN) {
+            for (int i = 0; i < s.length(); ++i) {
+                int ch = (int)s[i];
+                const bool low = ch >= 'a' && ch <= 'z';
+                if (!low && (ch < 32 || ch > 95)) ch = '?';
+                const uint8_t *gl = low ? trui::DOTFONT_LOWER[ch - 'a'] : trui::DOTFONT[ch - 32];
+                for (int r = 0; r < 7; ++r)
+                    for (int c = 0; c < 5; ++c)
+                        if ((gl[r] >> (4 - c)) & 1)
+                            for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) hdot(X + (i * 6 + c) * 2 + dx, Y + 2 * r + dy, v);
+            }
+            return textW(s, st);
+        }
+        const int k = st == BOLD ? 2 : 1;
+        int x = X;
+        for (int i = 0; i < s.length(); ++i) {
+            const auto *g = trui::glyph45((char)s[i]);
+            if (g == nullptr) { x += 4 * k; continue; }
+            for (int r = 0; r < 5; ++r)
+                for (int c = 0; c < g->w; ++c)
+                    if ((g->rows[r] >> (g->w - 1 - c)) & 1)
+                        for (int dy = 0; dy < k; ++dy) for (int dx = 0; dx < k; ++dx) hdot(x + c * k + dx, Y + r * k + dy, v);
+            x += (g->w + 1) * k;
+        }
+        return textW(s, st);
+    }
+    /* (the coarse-grid callers: bold labels, the title thin) */
+    int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21, bool mixed = false)
+    {
+        const int w = strS(s0, 2 * x, 2 * y, mixed ? THIN : BOLD, inv, maxChars);
+        return x + (w + 1) / 2;
     }
     void knobIcon(int cx, int cy, float v)
     {
@@ -756,52 +804,284 @@ struct Panel::Display : juce::Component
         const float t = -2.4f + 4.8f * juce::jlimit(0.0f, 1.0f, v);
         for (int r = 0; r <= 4; ++r) dot(cx + (int)std::lround(std::sin(t) * (float)r), cy - (int)std::lround(std::cos(t) * (float)r));
     }
+    /* ---- the Digitone II's screen: a header bar (pattern, page title), a column on the left (the page key and the
+       track's level), eight cells in two rows: each control as its picture, the value while it is turned ---- */
+    void box(int x, int y, int w, int h) { fill(x, y, w, 1); fill(x, y + h - 1, w, 1); fill(x, y, 1, h); fill(x + w - 1, y, 1, h); }
+    void dotBox(int x, int y, int w, int h) { for (int i = x; i < x + w; i += 2) { dot(i, y); dot(i, y + h - 1); } for (int j = y; j < y + h; j += 2) { dot(x, j); dot(x + w - 1, j); } }
+    /* centred on cx (on the fine grid, so an odd width sits exactly in the middle) */
+    void strC(const juce::String &s, int cx, int y, bool inv = false, int maxChars = 5, Style st = BOLD)
+    {
+        const auto t = s.toUpperCase().substring(0, maxChars);
+        strS(t, 2 * cx + 1 - textW(t, st) / 2, 2 * y, st, inv, maxChars);
+    }
+    void strCy(const juce::String &s, int cx, int Y, Style st, int maxChars = 6, bool inv = false)   /* (fine y) */
+    {
+        const auto t = s.toUpperCase().substring(0, maxChars);
+        strS(t, 2 * cx + 1 - textW(t, st) / 2, Y, st, inv, maxChars);
+    }
+    void knob(int cx, int cy, float v, bool bi)
+    {
+        for (int a = 0; a < 36; ++a) {
+            const float t = (float)a / 36.0f * 6.2832f;
+            dot(cx + (int)std::lround(std::sin(t) * 6.0f), cy - (int)std::lround(std::cos(t) * 6.0f));
+        }
+        const float t = -2.36f + 4.72f * juce::jlimit(0.0f, 1.0f, v);
+        for (int r = 0; r <= 5; ++r) dot(cx + (int)std::lround(std::sin(t) * (float)r), cy - (int)std::lround(std::cos(t) * (float)r));
+        if (bi) { fill(cx - 10, cy + 6, 3, 1); fill(cx + 8, cy + 6, 3, 1); fill(cx + 9, cy + 5, 1, 3); }
+    }
+    void slider(int cx, int y0, int h, float v)
+    {
+        box(cx - 3, y0, 7, h);
+        const int f = (int)std::lround(juce::jlimit(0.0f, 1.0f, v) * (float)(h - 4));
+        fill(cx - 1, y0 + h - 2 - f, 3, f);
+        for (int j = y0 + 1; j < y0 + h; j += 3) { dot(cx - 5, j); dot(cx + 5, j); }
+    }
+    void toggle(int cx, int cy, bool on)
+    {
+        box(cx - 8, cy - 3, 17, 7);
+        const int x = on ? cx + 3 : cx - 5;
+        fill(x, cy - 1, 3, 3);
+        if (on) fill(cx - 6, cy - 1, 8, 3, 70);
+    }
+    juce::String title() const
+    {
+        auto &e = panel.proc.engine();
+        const int m = e.machineOf(panel.sel());
+        const juce::String mn = juce::String(MACH_NAME[m]);
+        juce::String mnice = m == M_FMTONE ? "FM Tone" : m == M_FMDRUM ? "FM Drum" : m == M_WAVETONE ? "WaveTone" : m == M_SWARMER ? "Swarmer"
+                                                                                                  : mn.substring(0, 1) + mn.substring(1).toLowerCase();
+        const int pages = m == M_SWARMER ? 1 : m == M_WAVETONE ? 3 : 4;
+        const int pg = (int)panel.page - (int)Panel::P_SYN1 + 1;
+        if (pages > 1 && pg >= 1 && pg <= 4) mnice << " (" << juce::String(juce::jmin(pg, pages)) << "/" << juce::String(pages) << ")";
+        switch (panel.page) {
+        case Panel::P_TRIG: return "Trig Parameters";
+        case Panel::P_SYN1: return mnice;
+        case Panel::P_SYN2: return mnice;
+        case Panel::P_SYN3: return mnice;
+        case Panel::P_SYN4: return mnice;
+        case Panel::P_FLTR1: return "Filter (1/2)";
+        case Panel::P_FLTR2: return "Filter (2/2)";
+        case Panel::P_AMP: return "Amplitude";
+        case Panel::P_FX: return "FX";
+        case Panel::P_MOD1: return "MOD (1/3)";
+        case Panel::P_MOD2: return "MOD (2/3)";
+        case Panel::P_MOD3: return "MOD (3/3)";
+        case Panel::P_DLY: return "Delay (1/3)";
+        case Panel::P_REV: return "Reverb (2/3)";
+        case Panel::P_CHR: return "Chorus (3/3)";
+        case Panel::P_CMP: return "Compressor";
+        case Panel::P_ARP: return "Arpeggiator";
+        case Panel::P_AOF1: return "Arp Ofs 1-8";
+        case Panel::P_AOF2: return "Arp Ofs 9-16";
+        default: return panel.pageName();
+        }
+    }
+    /* an envelope over a row's four cells: attack, decay to the sustain (or the end), release */
+    void envelope(int x0, int y0, int w, int h, float atk, float dec, float sus, float rel)
+    {
+        const int xa = x0 + (int)std::lround(atk * (float)w * 0.25f), xd = xa + (int)std::lround(dec * (float)w * 0.3f);
+        const int xr = x0 + w - (int)std::lround(rel * (float)w * 0.25f) - 2;
+        const int top = y0, bot = y0 + h - 1, ys = bot - (int)std::lround(juce::jlimit(0.0f, 1.0f, sus) * (float)(h - 1));
+        auto line = [&](int x1, int y1, int x2, int y2) {
+            const int n = juce::jmax(std::abs(x2 - x1), std::abs(y2 - y1), 1);
+            for (int i = 0; i <= n; ++i) dot(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n);
+        };
+        line(x0, bot, xa, top); line(xa, top, xd, ys); line(xd, ys, juce::jmax(xd, xr), ys); line(juce::jmax(xd, xr), ys, x0 + w - 1, bot);
+        for (int x : {xa, xd, juce::jmax(xd, xr)}) { fill(x - 1, (x == xa ? top : ys) - 1, 3, 3); fill(x, (x == xa ? top : ys), 1, 1, 0); }
+    }
+    void line(int x1, int y1, int x2, int y2)
+    {
+        const int n = juce::jmax(std::abs(x2 - x1), std::abs(y2 - y1), 1);
+        for (int i = 0; i <= n; ++i) dot(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n);
+    }
+    void sine(int cx, int cy, float amp)
+    {
+        int px0 = -99, py0 = 0;
+        for (int x = -9; x <= 9; ++x) {
+            const int y = cy - (int)std::lround(std::sin((float)(x + 9) / 18.0f * 6.2832f) * amp);
+            if (px0 > -99) line(cx + px0, py0, cx + x, y);
+            px0 = x, py0 = y;
+        }
+    }
+    /* the Digitone II's pictures for its controls (by name): TUNE's box, the waves, FDBK's diamond, FOLD's arch ... */
+    bool picture(const juce::String &nm, int cx, int cy, float v, int k, int row)
+    {
+        if (nm == "TUNE" || nm == "TUN1" || nm == "TUN2") {   /* a box with a dotted centre line, the value's mark on it */
+            box(cx - 11, cy - 6, 23, 13);
+            for (int x = cx - 9; x <= cx + 9; x += 2) dot(x, cy + 1);
+            fill(cx, cy - 6, 1, 2); fill(cx, cy + 5, 1, 2);
+            const int mx = cx - 8 + (int)std::lround(v * 16.0f);
+            fill(mx - 1, cy - 2, 3, 5);
+            return true;
+        }
+        if (nm == "WAV1" || nm == "WAV2" || nm == "OP.C" || nm == "OPAB" || nm == "HARM") { sine(cx, cy, 4.5f); return true; }
+        if (nm == "FDBK") { line(cx, cy - 6, cx + 6, cy); line(cx + 6, cy, cx, cy + 6); line(cx, cy + 6, cx - 6, cy); line(cx - 6, cy, cx, cy - 6); return true; }
+        if (nm == "FOLD") {
+            for (int a = 0; a <= 20; ++a) { const float t = 3.1416f * (float)a / 20.0f; dot(cx - (int)std::lround(std::cos(t) * 8.0f), cy + 4 - (int)std::lround(std::sin(t) * 8.0f)); }
+            return true;
+        }
+        if (nm == "STIM") { fill(cx - 6, cy - 7, 1, 13); fill(cx - 6, cy + 5, 13, 1); return true; }
+        if (nm == "SDEP" || nm == "DRIF") { for (int y = cy - 7; y < cy + 4; y += 2) dot(cx, y); for (int x = cx - 6; x <= cx + 6; x += 2) dot(x, cy + 5); fill(cx - 6, cy + 6, 13, 1); return true; }
+        if (nm == "DTUN") { for (int i = 0; i < 3; ++i) line(cx - 9, cy - 4 + i * 4, cx + 9, cy - 2 + i * 4); return true; }
+        if (nm == "PD1" || nm == "PD2") {
+            const int sx = cx - 8 + (int)std::lround(v * 16.0f);
+            line(cx - 9, cy, sx, cy); fill(sx, cy - 4, 1, 5); line(sx, cy - 4, cx + 9, cy - 4); fill(cx + 9, cy - 4, 1, 5);
+            for (int y = cy - 7; y <= cy + 6; y += 2) dot(cx, y);
+            return true;
+        }
+        if (nm == "OFS1" || nm == "OFS2") {
+            fill(cx - 9, cy - 4, 19, 1); fill(cx - 9, cy + 4, 19, 1);
+            const int mx = cx - 8 + (int)std::lround(v * 16.0f);
+            fill(mx, cy - 6, 1, 13); fill(cx - 9, cy, 19, 1);
+            return true;
+        }
+        if (nm == "ALGO") {   /* the operators: two over one */
+            box(cx - 8, cy - 7, 6, 6); box(cx + 2, cy - 7, 6, 6); box(cx - 3, cy + 1, 6, 6);
+            line(cx - 5, cy - 1, cx - 1, cy + 1); line(cx + 5, cy - 1, cx + 1, cy + 1);
+            strC(juce::String((int)std::lround(v * 7.0f) + 1), cx + 9, cy + 1, false, 1);
+            return true;
+        }
+        if (nm == "MIX" && panel.page >= Panel::P_SYN1 && panel.page <= Panel::P_SYN4) {   /* X ... Y with the mark between */
+            str("X", cx - 10, cy - 7); str("Y", cx + 6, cy - 7);
+            box(cx - 10, cy + 2, 21, 5);
+            fill(cx - 9 + (int)std::lround(v * 17.0f), cy + 1, 2, 7);
+            return true;
+        }
+        if (nm == "SWRM" || nm == "MAIN" || nm == "ANIM") {   /* a slope, steeper with the value */
+            const int h = 2 + (int)std::lround(v * 10.0f);
+            line(cx - 8, cy - h / 2, cx + 7, cy + h / 2); fill(cx - 8, cy - h / 2 - 2, 1, 4); fill(cx + 7, cy + h / 2 - 2, 1, 4);
+            return true;
+        }
+        if (nm == "DET") {   /* the swarm's voices spread around the centre */
+            const float spread = 1.0f + v * 3.0f;
+            for (int i = -3; i <= 3; ++i) { const int x = cx + (int)std::lround((float)i * spread); fill(x, cy - 5 + std::abs(i), 1, 10 - std::abs(i)); }
+            fill(cx - 10, cy + 5, 21, 1);
+            return true;
+        }
+        if (nm.startsWith("N.MO") || nm == "NMOD") { for (int x = cx - 9; x <= cx + 9; x += 2) dot(x, cy); fill(cx - 1 + (int)std::lround((v - 0.5f) * 14.0f), cy - 1, 3, 3); return true; }
+        if (nm.startsWith("M.OC")) { fill(cx - 4, cy - 6, 1, 13); for (int i = 0; i < 3; ++i) { fill(cx - 6, cy - 6 + i * 6, 5, 1); str(juce::String(-i), cx + 1, cy - 7 + i * 5); } return true; }
+        if ((nm == "BASE" || nm == "FREQ") && k % 4 < 3 && juce::StringArray({"WDTH", "RESO"}).contains(panel.slot(k + 1).name.toUpperCase())) {   /* BASE and WDTH, FREQ and RESO: one wide picture */
+            const auto s2 = panel.slot(k + 1);
+            const float w = s2.param >= 0 ? panel.proc.param(s2.param)->get() : 1.0f;
+            box(cx - 12, cy - 7, 50, 15);
+            if (nm == "FREQ") {   /* the cutoff as the open part, the resonance as a line under it */
+                fill(cx - 10, cy - 3, juce::jmax(1, (int)std::lround(v * 46.0f)), 1);
+                fill(cx - 12, cy, 50, 1);
+                if (w > 0.01f) fill(cx - 10, cy + 3, juce::jmax(1, (int)std::lround(w * 46.0f)), 1);
+                return true;
+            }
+            fill(cx - 10 + (int)std::lround(v * 20.0f), cy - 3, juce::jmax(1, (int)std::lround(w * 44.0f) - (int)std::lround(v * 20.0f)), 1);
+            fill(cx - 12, cy, 50, 1);
+            juce::ignoreUnused(row);
+            return true;
+        }
+        return false;
+    }
+    /* a value in its box: one line bold, or two parts (B's two ratios) as two small lines */
+    void valueBox(const juce::String &v0, int cx, int cy)
+    {
+        box(cx - 12, cy - 6, 25, 13);
+        const juce::String v = v0.trim();
+        const int sep = v.indexOfAnyOf(":/");
+        if (sep > 0 && v.length() > 5) {
+            strCy(v.substring(0, sep).trim(), cx, 2 * cy - 8, SMALL);
+            strCy(v.substring(sep + 1).trim(), cx, 2 * cy + 2, SMALL);
+        } else if (v.length() > 5) {
+            strCy(v, cx, 2 * cy - 3, SMALL, 7);
+        } else {
+            strC(v, cx, cy - 2, false, 5);
+        }
+    }
     void compose()
     {
         clear();
         auto &p = panel.proc;
         auto &e = p.engine();
-        /* the header, inverted: the pattern, the page and the tempo */
-        fill(0, 0, 128, 9);
+        const int t = panel.sel();
+        /* the header: "A01" in its own box, then the page's title, both inverted */
         const int pat = e.patIndex.load();
         const bool pBlink = p.perform.load() && (juce::Time::getMillisecondCounter() / 400) % 2 == 0;   /* PERFORM KIT: a flashing P */
-        const juce::String head = juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1).paddedLeft('0', 2) + (pBlink ? "P" : ":") + panel.pageName();
-        str(head, 1, 1, true, 12);
-        str("BPM " + juce::String(p.bpmNow.load(), 1), 128 - 6 * 9, 1, true, 9);
+        const juce::String pn = juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1).paddedLeft('0', 2);
+        bar(0, 0, 20, 9);
+        strCy(pBlink ? pn.substring(0, 2) + "P" : pn, 10, 4, BOLD, 3, true);
+        bar(22, 0, 106, 9);
+        str(title(), 24, 1, true, 20, true);
         if (juce::Time::getMillisecondCounter() < panel.msgUntil) {
-            str(panel.msgA, 1, 20, false, 21);
-            str(panel.msgB, 1, 32, false, 21);
-        } else {
-            for (int k = 0; k < 8; ++k) {
-                const auto s = panel.slot(k);
-                if (s.name.isEmpty()) continue;
-                const int cx = 16 + (k % 4) * 32, y0 = k < 4 ? 11 : 34;
-                const juce::String v = panel.slotValue(k).substring(0, 5);
-                const bool lk = panel.slotLocked(k);
-                const float frac = s.param >= 0 ? p.param(s.param)->get() : 0.5f;
-                const juce::String nm = s.name.substring(0, 4);
-                str(nm, cx - nm.length() * 3, y0, false, 4);
-                const int vx = cx - v.length() * 3;
-                if (lk) fill(vx - 1, y0 + 8, v.length() * 6 + 1, 9);
-                str(v, vx, y0 + 9, lk, 5);
-                fill(cx - 12, y0 + 19, 25, 1, 90);
-                fill(cx - 12, y0 + 18, (int)std::lround(juce::jlimit(0.0f, 1.0f, frac) * 25.0f), 3);
-            }
+            strC(panel.msgA, 64, 22, false, 21);
+            strC(panel.msgB, 64, 36, false, 21);
+            return;
         }
-        /* the footer: the track and its machine, the mode, a held step */
-        fill(0, 55, 128, 1);
-        const int t = panel.sel();
-        juce::String foot = "T" + juce::String(t + 1).paddedLeft('0', 2) + " " + MACH_NAME[e.machineOf(t)];
-        if (riftMachine(e.machineOf(t)) && (juce::Time::getMillisecondCounter() / 2500) % 2 == 1)
-            foot = "RIFT BY DE_PATTERNING";   /* the engine's author, every other few seconds */
-        if (panel.heldStep >= 0) foot = "STEP " + juce::String(panel.heldStep + 1) + " LOCK";
-        else if (panel.mode == Panel::M_TRK) foot = "TRK: PICK A TRACK";
-        else if (panel.mode == Panel::M_MUTE) foot = "MUTE: TRIG KEYS";
-        else if (panel.mode == Panel::M_KEYB) foot = "KEYB OCT " + juce::String(panel.octave >= 0 ? "+" : "") + juce::String(panel.octave) + " " + MACH_NAME[e.machineOf(t)];
-        else if (panel.mode == Panel::M_PTN) foot = e.chainLen.load() > 1 ? "PTN: CHAIN OF " + juce::String(e.chainLen.load()) : "PTN: PICK, MORE=CHAIN";
-        else if (panel.mode == Panel::M_SONG) foot = "SONG " + juce::String(e.songLen.load()) + " ROWS " + (e.songMode.load() ? "ON" : "OFF");
-        else if (e.recArm.load()) foot = "REC T" + juce::String(t + 1).paddedLeft('0', 2) + " " + MACH_NAME[e.machineOf(t)];
-        str(foot, 1, 57, false, 21);
+        if (panel.mode != Panel::M_GRID || panel.heldStep >= 0 || e.recArm.load()) {   /* the mode, one line under the header */
+            juce::String foot;
+            if (panel.heldStep >= 0) foot = "STEP " + juce::String(panel.heldStep + 1) + " LOCK";
+            else if (panel.mode == Panel::M_TRK) foot = "TRK: PICK A TRACK";
+            else if (panel.mode == Panel::M_MUTE) foot = "MUTE: TRIG KEYS";
+            else if (panel.mode == Panel::M_KEYB) foot = "KEYB OCT " + juce::String(panel.octave >= 0 ? "+" : "") + juce::String(panel.octave);
+            else if (panel.mode == Panel::M_PTN) foot = e.chainLen.load() > 1 ? "CHAIN OF " + juce::String(e.chainLen.load()) : "PATTERN: PICK";
+            else if (panel.mode == Panel::M_SONG) foot = "SONG " + juce::String(e.songLen.load()) + " ROWS " + (e.songMode.load() ? "ON" : "OFF");
+            else foot = "REC T" + juce::String(t + 1);
+            fill(0, 56, 128, 8);
+            str(foot, 2, 57, true, 21);
+        }
+        /* the left column: the page key over the track number, the track's level under it */
+        box(0, 11, 19, 25);
+        static const char *const KEY[] = {"TRG", "SYN", "SYN", "SYN", "SYN", "FLT", "FLT", "AMP", "FX", "MOD", "MOD", "MOD", "DEL", "REV", "CHO", "CMP", "ARP", "ARP", "ARP"};
+        strC(KEY[(int)panel.page], 10, 13, false, 3);
+        strC(juce::String(t + 1), 10, 24, false, 2);
+        const int volIdx = pidx(t, TP_V0 + VP_VOL);
+        slider(9, 38, 14, p.param(volIdx)->get());
+        strC("LEV", 10, panel.mode != Panel::M_GRID ? 64 : 56, false, 3);
+        /* the eight cells */
+        const bool fmEnv = panel.page == Panel::P_SYN2 && e.machineOf(t) == M_FMTONE;
+        const bool envTop = panel.page == Panel::P_AMP || panel.page == Panel::P_FLTR1;
+        for (int k = 0; k < 8; ++k) {
+            const auto s = panel.slot(k);
+            const int row = k / 4, cx = 35 + (k % 4) * 26, iy = row == 0 ? 19 : 43, ly = row == 0 ? 28 : 52;
+            if (s.name.isEmpty() || s.param < 0) {
+                dotBox(cx - 9, iy - 7, 19, 15);
+                continue;
+            }
+            const auto &d = params()[(size_t)s.param];
+            const float frac = p.param(s.param)->get();
+            const bool lk = panel.slotLocked(k);
+            const bool showVal = panel.turnSlot == k && juce::Time::getMillisecondCounter() < panel.turnUntil;
+            juce::String nm = s.name.toUpperCase();
+            if (nm.length() > 2 && (nm.endsWith(" A") || nm.endsWith(" B"))) nm = nm.dropLastCharacters(2);
+            if ((envTop && row == 0) || fmEnv) {   /* (the row's picture is the envelope; the cells keep their names) */
+                strC(nm, cx, ly, lk, 5);
+                continue;
+            }
+            if ((nm == "WDTH" || nm == "RESO") && k % 4 > 0 && juce::StringArray({"BASE", "FREQ"}).contains(panel.slot(k - 1).name.toUpperCase()) && !showVal && !lk) {   /* (drawn with BASE) */
+                strC(nm, cx, ly, lk, 5);
+                continue;
+            }
+            if (showVal || lk) {
+                valueBox(panel.slotValue(k), cx, iy);
+            } else if (d.kind == K_ONOFF) {
+                toggle(cx, iy, frac > 0.5f);
+            } else if (d.kind == K_CHOICE || d.kind == K_NOTE || d.kind == K_LEN || d.kind == K_BPM || d.kind == K_LDST || d.kind == K_ARPOFS
+                       || d.steps > 1 || (d.kind == K_SYN && juce::StringArray({"C", "A", "B", "RATA", "RATB", "TBL1", "TBL2", "TYPE", "MOD", "PHRT"}).contains(nm.substring(0, 4)))) {
+                valueBox(panel.slotValue(k), cx, iy);
+            } else if (nm == "VOL" || nm.startsWith("LEV") || nm == "LVL" || nm == "NLEV" || nm == "N.LE" || nm == "TLEV" || nm == "T.LE") {
+                slider(cx, iy - 7, 15, frac);
+            } else if (picture(nm, cx, iy, frac, k, row)) {
+            } else {
+                knob(cx, iy, frac, d.kind == K_BI || d.kind == K_PAN);
+            }
+            strC(nm, cx, ly, lk, 5);
+        }
+        auto val = [&](int k) { const auto s = panel.slot(k); return s.param >= 0 ? p.param(s.param)->get() : 0.0f; };
+        if (envTop) {   /* ATK DEC SUS REL over the top row (AHD: ATK HOLD DEC REL - no sustain) */
+            const bool ahd = panel.page == Panel::P_AMP && p.param(pidx(t, TP_V0 + VP_A_MODE))->get() <= 0.5f;
+            if (ahd) envelope(23, 12, 104, 14, val(0), val(2), 0.0f, val(3));
+            else envelope(23, 12, 104, 14, val(0), val(1), val(2), val(3));
+        }
+        if (fmEnv) {   /* FM TONE 2/4: A and B, each ATK DEC END over three cells, LEV as a slider */
+            envelope(23, 12, 74, 14, val(0), val(1), val(2), 0.0f);
+            envelope(23, 36, 74, 14, val(4), val(5), val(6), 0.0f);
+            slider(113, 12, 15, val(3));
+            slider(113, 36, 15, val(7));
+        }
     }
     void paint(juce::Graphics &g) override
     {
@@ -810,25 +1090,43 @@ struct Panel::Display : juce::Component
         const float density = physScale(g);
         /* (the pixels drawn into a picture only when they change: the display costs nothing while it rests) */
         uint64_t h = 1469598103934665603ull ^ (uint64_t)(density * 100.0f);
-        for (int y = 0; y < 64; ++y) for (int x = 0; x < 128; ++x) h = (h ^ px[y][x]) * 1099511628211ull;
+        for (int y = 0; y < PH; ++y) for (int x = 0; x < PW; ++x) h = (h ^ px[y][x]) * 1099511628211ull;
         if (h != litHash || lit.isNull()) {
             litHash = h;
             const int W = juce::jmax(1, (int)std::ceil(b.getWidth() * density)), Hh = juce::jmax(1, (int)std::ceil(b.getHeight() * density));
             lit = juce::Image(juce::Image::RGB, W, Hh, true);
             juce::Graphics ig(lit);
             ig.fillAll(juce::Colour(0xff05070b));
-            const float cw = (float)W / 128.0f, ch = (float)Hh / 64.0f;
-            /* the glow: each lit pixel a soft halo, then the pixel itself with a hairline gap */
-            ig.setColour(OLED.withAlpha(0.10f));
-            for (int y = 0; y < 64; ++y)
-                for (int x = 0; x < 128; ++x)
-                    if (px[y][x]) ig.fillRect(((float)x - 0.6f) * cw, ((float)y - 0.6f) * ch, cw * 2.2f, ch * 2.2f);
-            for (int y = 0; y < 64; ++y)
-                for (int x = 0; x < 128; ++x)
-                    if (px[y][x]) {
-                        ig.setColour(OLED.withAlpha((float)px[y][x] / 255.0f));
-                        ig.fillRect((float)x * cw + 0.12f * cw, (float)y * ch + 0.12f * ch, cw * 0.86f, ch * 0.86f);
+            const float cw = (float)W / (float)PW, ch = (float)Hh / (float)PH;
+            /* the pixels: a whole display pixel (2 x 2 fine, all lit) one square with a thin gap round it, so letters
+               read as single dots as on the DN2; the fine ones (two-line values) plain; edges snapped to whole
+               device pixels so no seams run through a dot */
+            auto X = [&](int x) { return (int)std::lround((float)x * cw); };
+            auto Y = [&](int y) { return (int)std::lround((float)y * ch); };
+            /* (the gap ~14 % of a display pixel; under one device pixel it is a 1-pixel line, only partly dark) */
+            const float gapF = cw * 2.0f * 0.14f;
+            const int gap = juce::jmax(1, (int)std::floor(gapF));
+            const float gapA = juce::jmin(1.0f, gapF);
+            const juce::Colour bg(0xff05070b);
+            for (int y = 0; y < PH; y += 2)
+                for (int x = 0; x < PW; x += 2) {
+                    const uint8_t a = px[y][x];
+                    if (a && px[y][x + 1] == a && px[y + 1][x] == a && px[y + 1][x + 1] == a) {
+                        ig.setColour(OLED.withAlpha((float)a / 255.0f));
+                        const int x0 = X(x), y0 = Y(y), w = X(x + 2) - x0, h = Y(y + 2) - y0;
+                        ig.fillRect(x0, y0, w, h);
+                        ig.setColour(bg.withAlpha(gapA));
+                        ig.fillRect(x0 + w - gap, y0, gap, h);
+                        ig.fillRect(x0, y0 + h - gap, w - gap, gap);
+                        continue;
                     }
+                    for (int dy = 0; dy < 2; ++dy)
+                        for (int dx = 0; dx < 2; ++dx)
+                            if (const uint8_t v = px[y + dy][x + dx]) {
+                                ig.setColour(OLED.withAlpha((float)v / 255.0f));
+                                ig.fillRect(X(x + dx), Y(y + dy), juce::jmax(1, X(x + dx + 1) - X(x + dx)), juce::jmax(1, Y(y + dy + 1) - Y(y + dy)));
+                            }
+                }
         }
         g.drawImage(lit, b);
         /* the glass over it: the same sheet as over the frame (drawn once into a picture) */
@@ -1213,12 +1511,15 @@ Panel::Slot Panel::slot(int k) const
         return tr(V + F[k]);
     }
     case P_FLTR2: {
-        static const int F[8] = {VP_F_DEL, VP_F_KEY, VP_F_BASE, VP_F_WID, VP_F_BWRT, VP_F_RST, -1, -1};
+        static const int F[8] = {VP_F_DEL, -1, -1, VP_F_KEY, VP_F_BASE, VP_F_WID, VP_F_BWRT, VP_F_RST};   /* (the Digitone II's page) */
         return F[k] < 0 ? Slot() : tr(V + F[k]);
     }
     case P_AMP: {
-        static const int A[8] = {VP_A_ATK, VP_A_HLD, VP_A_DEC, VP_A_SUS, VP_A_REL, VP_A_MODE, VP_PAN, VP_VOL};
-        return tr(V + A[k]);
+        /* as the Digitone II: ADSR shows ATK DEC SUS REL, AHD shows ATK HOLD DEC REL; RSET MODE PAN VOL under them */
+        const bool adsr = proc.param(pidx(t, V + VP_A_MODE))->get() > 0.5f;
+        static const int A[8] = {VP_A_ATK, VP_A_DEC, VP_A_SUS, VP_A_REL, VP_A_RST, VP_A_MODE, VP_PAN, VP_VOL};
+        static const int H[8] = {VP_A_ATK, VP_A_HLD, VP_A_DEC, VP_A_REL, VP_A_RST, VP_A_MODE, VP_PAN, VP_VOL};
+        return tr(V + (adsr ? A[k] : H[k]));
     }
     case P_FX: {
         static const int X[8] = {V + VP_X_BR, V + VP_X_OVR, V + VP_X_SRR, V + VP_X_SRRT, TP_S_DEL, TP_S_REV, TP_S_CHR, V + VP_X_ODRT};
@@ -1280,6 +1581,7 @@ void Panel::turn(int k, float dy, bool fine, bool)
     const auto s = slot(k);
     if (s.param < 0)
         return;
+    turnSlot = k, turnUntil = juce::Time::getMillisecondCounter() + 900;
     const auto &d = params()[(size_t)s.param];
     auto *p = proc.param(s.param);
     float delta = d.steps > 1 ? (dy > 0 ? 1.0f : -1.0f) / (float)(d.steps - 1) : dy / (fine ? 1600.0f : 400.0f);

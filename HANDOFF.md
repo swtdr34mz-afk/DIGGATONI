@@ -1,5 +1,13 @@
 # HANDOFF - DIGGATONI (in the spirit of the Digitone II)
 
+## Stand 21.12.2026 spätabends: FM TONE neu (nur diese Maschine)
+- `dsp/FmTone.h` neu geschrieben nach dem gemessenen Verhalten des DN2. Vergleich mit dem echten DSP-Code: 34 Einstellungen, im Mittel 0,4 dB Terzabstand (Ausnahme: hohes FDBK = Rauschen). Vergleich mit der C0PYC4T-Aufnahme: 24 Zufallsklänge 2,1 dB (vorher 23,5); gleiche Einstellung 3,9 dB, der DN2 gegen sich selbst 4,4 dB (freie Phasen).
+- WICHTIG für die anderen Maschinen: Die CCs der Aufnahme sind Rohwerte (HARM und OFFSET: Mitte 63, nicht 64; Ratios: Listenplatz, geklemmt). `tools/dn2/export.py` rechnet das jetzt richtig.
+- Anschlag und Lautstärke aller vier Maschinen nach der Aufnahme eingestellt.
+- Akkorde kratzten: Ausgangsschutz (Limiter) schaut jetzt 1,5 ms voraus (Latenz gemeldet), 6 dB mehr Luft. SEQ-Ansicht: Vierergruppen farbig/grau.
+- Offen: FM DRUM, SWARMER, WAVETONE auf dieselbe Weise, einzeln, erst nach Freigabe. Release freigegeben am 21.12.2026 (1.1).
+
+
 ## Stand (21.12.2026, morgens)
 
 - Repo swtdr34mz-afk/DIGGATONI (vorher TONIDUFERZ, GitHub leitet um).
@@ -122,3 +130,15 @@ Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE 
 - Dead-knob scan (/tmp/deadknobs.cpp: every SYN/FLTR/AMP/FX knob moved, every machine): only context-dependent ones (noise knobs at NOISE LEV 0, osc 2 at LEV 2 0, B knobs at B MOD 0, routings with their effect off).
 - RIFT against Kenny's repo (071ec70): page layouts = machines.PAGES (names shortened to 4-5 letters), defaults = machines.DEFAULTS (FASCIA's init fixed to the vibraphone), menu order = RIFT's MACHINE SEL (FASCIA ORGAN SILT LIGATURE CONTOUR SPALL STRATA, JUNCTION in its own section). DIGIDRUM is gone in RIFT (JUNCTION took its slot), PLATEAU/CONTACT pulled, CHORUS (FX) and the sample machines not here.
 - Sounds: loading one keeps its SYN knobs (keepSyn: the machine-change reset no longer overwrites them).
+
+## 21.12.2026 evening: init sounds against Tom's DN2 WAVs (uploads FM_TONE.wav, SW.wav, TRANS.wav)
+- FM TONE init on the DN2 = bare sine (LEV A/B 0); algorithms rewritten from manual B.3 drawings; level x0.56.
+- SWARMER init: MAIN saw, level x0.30; harmonic shape within ~2 dB of the DN2.
+- Amp DEC/REL: tau = 14.5 ms * 165.5^((x-0.189)/0.811) (REL 24 = -60 dB in ~100 ms as recorded).
+- Open: FM DRUM transients (TRANS.wav: ~31 hit types, ours has 4 synthetic); WAVETONE and FM DRUM init vs recordings.
+- FM DRUM transients: dsp/Transient.h + generated dsp/Dn2Trans.h (tools/trans/analyze.py <TRANS.wav> <repo>, harness tools/trans/synth.cpp; mkdir /tmp/tr first). 31 stock (spectral dist ~1-4 dB, level exact) + 17 designs. TLEV linear, full = recorded level.
+
+## Stand 21.12.2026 20:00 - DIGGATONI pausiert (Tom: "Dann lassen wir das")
+- FM DRUM nach Tom: nichts wie beim Original ausser TUNE; FDBK klingt komisch; GRAN (Seite 4) - nichts zu hören.
+- Vor dem nächsten Anlauf: FM DRUM komplett gegen DN2-Aufnahmen kalibrieren (je Regler ein Sweep vom DN2 als WAV), nicht schätzen.
+- Release v1.0 noch öffentlich (Tom setzt ihn auf Entwurf); Test-PR #2 bleibt auf hold.

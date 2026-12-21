@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -52,6 +53,44 @@ struct Run {
 
 int main()
 {
+    /* FM DRUM's transients: every one sounds, stays finite and ends inside 170 ms */
+    {
+        bool ok = true;
+        float worst = 0.0f;
+        for (int ty = 0; ty < TR_NUM; ++ty) {
+            TransientPlayer p;
+            p.prepare(44100.0f);
+            p.start(ty);
+            float pk = 0.0f;
+            int n = 0;
+            while (p.active() && n < 44100) {
+                const float x = p.tick();
+                ok = ok && std::isfinite(x);
+                pk = std::max(pk, std::fabs(x));
+                ++n;
+            }
+            ok = ok && pk > 0.01f && pk < 1.5f && n < (int)(0.17f * 44100.0f);
+            worst = std::max(worst, pk);
+        }
+        check(ok, "FM DRUM transients: all of them sound, finite, short", worst);
+    }
+    /* FM TONE's init on a tone track is a bare sine at the note, as recorded from a Digitone II (LEV A/B at 0) */
+    {
+        Run r;
+        r.e->noteOn(4, 48, 0.8f);
+        r.run(0.3f);
+        std::vector<float> L(24000), R(24000);
+        r.e->process(L.data(), R.data(), 24000, r.tr);
+        auto mag = [&](double f) {
+            double re = 0, im = 0;
+            for (size_t i = 0; i < L.size(); ++i)
+                { const double w = 0.5 - 0.5 * std::cos(2 * M_PI * i / L.size()); re += w * L[i] * std::cos(2 * M_PI * f * i / 48000.0), im += w * L[i] * std::sin(2 * M_PI * f * i / 48000.0); }
+            return std::sqrt(re * re + im * im) + 1e-12;
+        };
+        const double f0 = 440.0 * std::pow(2.0, (48 - 69) / 12.0);
+        const double h1 = mag(f0), worst = std::max({mag(2 * f0), mag(3 * f0), mag(f0 * 0.25), mag(f0 * 6.0)});
+        check(20 * std::log10(worst / h1) < -60.0, "FM TONE init: a bare sine (no partials above -60 dB)", (float)(20 * std::log10(worst / h1)));
+    }
     /* the parameters: ids unique, defaults in range, every track's every page */
     {
         std::set<std::string> ids;
@@ -62,6 +101,51 @@ int main()
         }
         check(ok, "parameters: ids unique, defaults 0..1, every one has a text");
         check(numParams() == NTR * NTP + NGLOBAL, "parameters: all of them", numParams());
+        /* a fresh plugin starts with the DN2's init amp and filter on every track (not only after INIT PATCH) */
+        /* FM TONE: the init sound is a bare sine; LEV A brings partials; the B list; velocity's 40 dB */
+    {
+        auto partial = [](const std::vector<float> &x, float hz) {
+            double a = 0, b = 0;
+            for (size_t i = 0; i < x.size(); ++i) {
+                const double w = 0.5 - 0.5 * std::cos(6.283185307 * (double)i / (double)x.size());
+                a += w * x[i] * std::cos(6.283185307 * hz * (double)i / 48000.0), b += w * x[i] * std::sin(6.283185307 * hz * (double)i / 48000.0);
+            }
+            return 20.0 * std::log10(std::sqrt(a * a + b * b) + 1e-9);
+        };
+        auto play = [](float levA, float vel) {
+            float k[NKNOB] = {};
+            std::copy(SYN_DEF[M_FMTONE], SYN_DEF[M_FMTONE] + 32, k);
+            k[11] = levA;
+            float *v = k + 32;
+            v[VP_F_FRQ] = 1.0f, v[VP_F_ENV] = 0.5f, v[VP_F_WID] = 1.0f, v[VP_A_HLD] = v[VP_A_SUS] = v[VP_A_MODE] = 1.0f, v[VP_PAN] = 0.5f, v[VP_VOL] = 0.79f;
+            Voice o;
+            o.prepare(48000.0f);
+            o.start(M_FMTONE, FM_MULTI, k, 69.0f, vel, 1u);
+            std::vector<float> l(24000), r(24000);
+            o.render(l.data(), r.data(), 24000);
+            return std::vector<float>(l.begin() + 4800, l.end());
+        };
+        const auto a = play(0.0f, 1.0f), b = play(0.6f, 1.0f), c = play(0.0f, 27.0f / 127.0f);
+        const double f = partial(a, 440.0f);
+        double top = -200.0;
+        for (int h = 2; h < 12; ++h)
+            top = std::max(top, partial(a, 440.0f * (float)h) - f);
+        check(top < -55.0, "FM TONE init: a bare sine", (float)top);
+        check(partial(b, 880.0f) - partial(b, 440.0f) > -15.0, "FM TONE: LEV A brings the partials", (float)(partial(b, 880.0f) - partial(b, 440.0f)));
+        check(std::fabs(f - partial(c, 440.0f) - 31.4) < 0.5, "velocity: 0.314 dB a step", (float)(f - partial(c, 440.0f)));
+        check(NRATIO_B == 360 && listIndex(SYN_DEF[M_FMTONE][3], NRATIO_B) == 3 * NRATIO_C + 3, "ratio B: 360 pairs, init 1 : 1", NRATIO_B);
+    }
+    {
+            bool amp = true;
+            for (int t = 0; t < NTR; ++t) {
+                auto d = [&](int vp) { return params()[t * NTP + TP_V0 + vp].def; };
+                amp = amp && d(VP_A_MODE) == 1.0f && std::fabs(d(VP_A_ATK) - 8.0f / 127.0f) < 1e-6f && d(VP_A_HLD) == 1.0f
+                      && std::fabs(d(VP_A_DEC) - 32.0f / 127.0f) < 1e-6f && d(VP_A_SUS) == 1.0f
+                      && std::fabs(d(VP_A_REL) - 24.0f / 127.0f) < 1e-6f && d(VP_F_FRQ) == 1.0f
+                      && params()[t * NTP + TP_POLY].def == 1.0f;
+            }
+            check(amp, "defaults: every track starts with the init amp (ADSR, ATK 8, DEC 32, SUS full, REL 24) and the filter open, POLY");
+        }
         /* the ratio lists exactly as the DN2 firmware holds them */
         check(NRATIO_C == 19 && RATIO_C[3] == 1.0f && RATIO_C[18] == 16.0f, "ratio C: 19 steps, 0.25..16", NRATIO_C);
         check(NRATIO_AB == 36 && RATIO_AB[8] == 2.25f && RATIO_AB[20] == 5.5f && RATIO_AB[30] == 11.0f && RATIO_AB[35] == 16.0f,
@@ -285,6 +369,37 @@ int main()
                   t.cond == C_AB && t.condA == 2 && t.condB == 4 && t.slide && std::fabs(t.lockOr(TP_SYN0 + 2, -1) - 0.25f) < 1e-4f &&
                   std::fabs(t.lockOr(TP_V0 + VP_F_FRQ, -1) - 0.5f) < 1e-4f && b.t[9].s[0].type == TRIG_LOCK && b.t[9].s[0].hasLock(TP_S_REV),
               "pattern text: every field comes back");
+    }
+    /* a loud FM TONE chord stays clean: six notes at full velocity, nothing but the six sines (the guard must not crackle) */
+    {
+        auto dirt = [](float vel) {
+            Run r;
+            const int nt[6] = {48, 55, 60, 64, 67, 71};
+            for (int n : nt)
+                r.e->noteOn(4, n, vel);
+            r.run(0.5f);
+            std::vector<float> l(48000), rr(48000);
+            for (int i = 0; i < 48000; i += 256)
+                r.e->process(l.data() + i, rr.data() + i, std::min(256, 48000 - i), r.tr);
+            double all = 0.0, own = 0.0;
+            for (int i = 0; i < 48000; ++i) {
+                l[(size_t)i] *= 0.5f - 0.5f * std::cos(6.2831853f * (float)i / 48000.0f);
+                all += (double)l[(size_t)i] * l[(size_t)i];
+            }
+            for (int n : nt) {
+                const int c = (int)(440.0 * std::pow(2.0, (n - 69) / 12.0) + 0.5);
+                for (int f = c - 6; f <= c + 6; ++f) {
+                    double a = 0.0, b = 0.0;
+                    for (int i = 0; i < 48000; ++i)
+                        a += l[(size_t)i] * std::cos(6.283185307179586 * f * i / 48000.0), b += l[(size_t)i] * std::sin(6.283185307179586 * f * i / 48000.0);
+                    own += 2.0 * (a * a + b * b) / 48000.0;
+                }
+            }
+            return (float)(10.0 * std::log10(std::max(1.0e-9, (all - own) / all)));
+        };
+        const float a = dirt(100.0f / 127.0f), b = dirt(1.0f);
+        check(a < -55.0f, "FM TONE chord at velocity 100: clean", a);
+        check(b < -32.0f, "FM TONE chord at full velocity: no crackle", b);
     }
     /* the ear guard: the loudest, harshest patch on all tracks at once never goes above -3 dBFS */
     {

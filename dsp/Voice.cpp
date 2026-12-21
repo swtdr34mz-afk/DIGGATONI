@@ -128,10 +128,12 @@ const char *const SYN_KNOB[NMACH][32] = {
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
-    {0.0f, 3.0f / 18.0f, 3.0f / 35.0f, (3.0f * 36.0f + 7.0f) / 1295.0f, 0.5f, 0.0f, 0.0f, 0.25f,
-     0.0f, 0.45f, 0.25f, 0.45f, 0.0f, 0.4f, 0.0f, 0.3f,
+    /* FM TONE: the Digitone II's own init sound - ALGO 1, every ratio 1.00, HARM 0, MIX at X, the envelopes ATK 0,
+       DEC 32, END full, LEV A and LEV B at 0: a bare sine at the note */
+    {0.0f, 3.0f / 18.0f, 3.0f / 35.0f, 60.0f / 359.0f, 0.5f, 0.0f, 0.0f, 0.0f,
+     0.0f, 32.0f / 127.0f, 1.0f, 0.0f, 0.0f, 32.0f / 127.0f, 1.0f, 0.0f,
      0.0f, 1.0f, 1.0f, 0.25f, 0.0f, 1.0f, 1.0f, 0.0f,
-     0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0.3f, 0.0f},
+     0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f},
     {48.0f / 127.0f, 0.25f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
      0.3f, 0.0f, 3.0f / 24.0f, 0.3f, 0.3f, 0.0f, 7.0f / 24.0f, 0.0f,
      0.0f, 0.45f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -140,7 +142,7 @@ const float SYN_DEF[NMACH][32] = {
      0.5f, 0.0f, 0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 0.0f,
      0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f,
      0, 0, 0, 0, 0, 0, 0, 0},
-    {0.5f, 0.0f, 0.3f, 0.5f, 0.5f, 0.0f, 0.3f, 0.0f,
+    {0.5f, 0.0f, 0.3f, 0.5f, 0.5f, 2.0f / 3.0f, 0.3f, 0.0f,   /* MAIN a saw, as the DN2 init screen draws it */
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0},
@@ -172,7 +174,9 @@ void Voice::prepare(float sampleRate)
     (void)primBank();   /* built once, here, not on the first note */
     sr = sampleRate;
     dt = 1.0f / sr;
+    trp.prepare(sr);
     on = false;
+    fmt.prepare(sr);
     if (!silt) silt = std::make_unique<rift::silt::Voice>();
 }
 
@@ -190,16 +194,12 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
     for (double &p : ph)
         p = (double)(noise() * 0.5f + 0.5f);
     fb[0] = fb[1] = 0.0f;
+    trp.start(mach == M_FMDRUM && k[27] > 0.0f ? listIndex(k[26], TR_NUM) : -1, rng * 2654435761u + 1u);
     if (mach == M_FMTONE) {
-        const int r = listIndex(k[19], 5);   /* PHRT: OFF, ALL, C, A+B, A+B2 */
-        if (r == 1)
-            ph[0] = ph[1] = ph[2] = ph[3] = 0.0;
-        else if (r == 2)
-            ph[0] = 0.0;
-        else if (r == 3)
-            ph[1] = ph[2] = ph[3] = 0.0;
-        else if (r == 4)
-            ph[1] = ph[3] = 0.0;
+        uint32_t p[4];
+        for (int i = 0; i < 4; ++i)
+            p[i] = (uint32_t)(ph[i] * 16777215.0);
+        fmt.start(listIndex(k[19], 5), p);   /* PHRT: OFF, ALL, C, A+B, A+B2 */
     } else if (mach == M_FMDRUM) {
         ph[0] = (double)(k[18] * 0.25f);
         ph[1] = ph[2] = 0.0;
@@ -280,118 +280,28 @@ static const bool tuneRead = [] {
     return true;
 }();
 #endif
+/* a knob with a middle, the middle MIDI step (64) at rest too */
+static float mid(float x) { return x >= 0.4999f && x <= 0.5001f ? 0.0f : bip(x); }
+
 float Voice::fmTone()
 {
-    /* the operator envelopes: DELAY, ATTACK to full, DECAY to END, then END */
-    auto opEnv = [&](float &e, int &st, float &t, float atk, float dec, float end, float del, bool trig) {
-        if (!trig) {
-            e = 1.0f;
-            return;
-        }
-        t += dt;
-        if (st == 0) {
-            if (t >= 2.0f * del * del)
-                st = 1, t = 0.0f;
-            else
-                return;
-        }
-        if (st == 1) {
-            const float a = envT(atk) * 0.5f;
-            if (a <= 0.0f || t >= a) {
-                e = 1.0f, st = 2, t = 0.0f;
-            } else
-                e = t / a;
-            return;
-        }
-        if (st == 2) {
-            const float d = envT(dec) * 0.6f;
-            if (d <= 0.0f) {
-                e = end;
-                return;
-            }
-            e = end + (e - end) * co(d * 0.35f, sr);
-        }
-    };
-    opEnv(envA, stA, tA, k[8], k[9], k[10], k[16], k[17] > 0.5f);
-    opEnv(envB, stB, tB, k[12], k[13], k[14], k[20], k[21] > 0.5f);
-    const float f = noteHz(note) * std::exp2((drift[0]) / 1200.0f);
-    const float rc = RATIO_C[listIndex(k[1], NRATIO_C)], ra = RATIO_AB[listIndex(k[2], NRATIO_AB)], rb2 = RATIO_AB[listIndex(k[3], NRATIO_AB * NRATIO_AB) % NRATIO_AB],
-                rb = RATIO_AB[listIndex(k[3], NRATIO_AB * NRATIO_AB) / NRATIO_AB];
-    const float det = k[5] * k[5] * 0.03f;
-    const float fr[4] = {f * std::max(0.01f, rc + bip(k[24]) * 0.999f), f * std::max(0.01f, ra + bip(k[25]) * 0.999f) * (1.0f + det),
-                         f * std::max(0.01f, rb + bip(k[26]) * 0.999f) * (1.0f - det), f * std::max(0.01f, rb2 + bip(k[27]) * 0.999f) * (1.0f + det * 0.5f)};
-    for (int i = 0; i < 4; ++i) {
-        ph[i] += (double)(fr[i] * dt);
-        ph[i] -= std::floor(ph[i]);
+    FmKnobs q;
+    q.algo = listIndex(k[0], 8);
+    const int b = listIndex(k[3], NRATIO_B);   /* B2 runs through the list, B1 steps */
+    q.ratio[0] = RATIO_C[listIndex(k[1], NRATIO_C)] + mid(k[24]);
+    q.ratio[1] = RATIO_AB[listIndex(k[2], NRATIO_AB)] + mid(k[25]);
+    q.ratio[2] = RATIO_C[b / NRATIO_C] + mid(k[26]);
+    q.ratio[3] = RATIO_C[b % NRATIO_C] + mid(k[27]);
+    q.harm = mid(k[4]) * 26.0f;
+    q.dtun = k[5], q.fdbk = k[6], q.mix = k[7];
+    for (int g = 0; g < 2; ++g) {
+        const int o = 8 + 4 * g;
+        q.atk[g] = k[o], q.dec[g] = k[o + 1], q.end[g] = k[o + 2], q.lev[g] = k[o + 3];
+        q.del[g] = k[o + 8], q.trig[g] = k[o + 9] > 0.5f;
     }
-    const float h = bip(k[4]);
-    const float semis = (note - 60.0f) / 12.0f;
-    const float la = TUNE[0] * std::pow(k[11], TUNE[1]), lb = TUNE[2] * std::pow(k[15], TUNE[3]);
-    const float ia = envA * la * std::exp2(-semis * k[28]);
-    const float ib1 = envB * lb * std::exp2(-semis * k[29]);
-    const float ib2 = envB * lb * std::exp2(-semis * k[30]);
-    const float fbAmt = k[6] * k[6] * 2.2f * (fb[0] + fb[1]) * 0.5f;
-    const int algo = listIndex(k[0], 8);
-    auto op = [&](int i, float pm) { return shape(TWO_PI * (float)ph[i] + pm, h); };
-    float x = 0.0f, y = 0.0f, fbOut = 0.0f;
-    /* the outputs: a modulator heard as an output carries its own envelope */
-    const float ga = std::min(1.0f, 2.0f * envA * k[11]), gb = std::min(1.0f, 2.0f * envB * k[15]);
-    switch (algo) {
-    case 0: {   /* A > C, B2 > B1 */
-        const float a = op(1, 0.0f), b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        x = op(0, a * ia), y = b1 * TUNE[4], fbOut = b2;   /* B1 heard directly (LEV B only shapes it) */
-        break;
-    }
-    case 1: {   /* A > C < B1, B2 alone */
-        const float a = op(1, 0.0f), b1 = op(2, 0.0f), b2 = op(3, fbAmt);
-        x = op(0, a * ia + b1 * ib1), y = b2 * gb, fbOut = b2;
-        break;
-    }
-    case 2: {   /* B2 > B1 > A > C */
-        const float b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        const float a = op(1, b1 * ib1);
-        x = op(0, a * ia), y = a * ga, fbOut = b2;
-        break;
-    }
-    case 3: {   /* B2 > A > C < B1 */
-        const float b2 = op(3, 0.0f), b1 = op(2, 0.0f);
-        const float a = op(1, b2 * ib2 + fbAmt);
-        x = op(0, a * ia + b1 * ib1), y = b1 * gb, fbOut = a;
-        break;
-    }
-    case 4: {   /* B2 > B1 > A and C */
-        const float b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        const float a = op(1, b1 * ib1);
-        x = op(0, b1 * ib1), y = a * ga, fbOut = b2;
-        break;
-    }
-    case 5: {   /* A > C < B1 < B2 */
-        const float b2 = op(3, 0.0f);
-        const float b1 = op(2, b2 * ib2 + fbAmt);
-        const float a = op(1, 0.0f);
-        x = op(0, a * ia + b1 * ib1), y = b1 * gb, fbOut = b1;
-        break;
-    }
-    case 6: {   /* B2 > A, B2 > C, B1 > C */
-        const float b2 = op(3, fbAmt), b1 = op(2, 0.0f);
-        const float a = op(1, b2 * ib2);
-        x = op(0, b2 * ib2 + b1 * ib1), y = a * ga, fbOut = b2;
-        break;
-    }
-    default: {  /* A > C, B1 and B2 heard (organ) */
-        const float a = op(1, fbAmt);
-        const float b1 = op(2, 0.0f), b2 = op(3, 0.0f);
-        x = op(0, a * ia), y = (b1 + b2) * 0.5f * gb, fbOut = a;
-        break;
-    }
-    }
-    fb[1] = fb[0];
-    fb[0] = fbOut;
-    const float m = k[7] * 0.5f * PI;
-    return x * std::cos(m) + y * std::sin(m);
+    for (int i = 0; i < 3; ++i)
+        q.key[i] = k[28 + i];
+    return fmt.tick(q, noteHz(note), gate, bpm);
 }
 
 /* ------------------------------------------------------------------------------------------- FM DRUM --- */
@@ -451,17 +361,9 @@ float Voice::fmDrum()
     const float nh = k[24] * k[24] * 0.5f, nd = 0.005f + 2.0f * k[25] * k[25] * k[25];
     nEnv = t < nh ? 1.0f : std::exp(-(t - nh) / (nd * 0.3f));
     float out = body + n * nEnv * k[31] * k[31] * 1.4f;
-    /* the transient: a click, a burst, a tick or a thump */
-    if (k[27] > 0.0f && t < 0.02f) {
-        float tr = 0.0f;
-        switch (listIndex(k[26], 4)) {
-        case 0: tr = t < 0.0006f ? 1.0f : 0.0f; break;
-        case 1: tr = noise() * std::exp(-t / 0.003f); break;
-        case 2: tr = std::sin(TWO_PI * 3200.0f * t) * std::exp(-t / 0.002f); break;
-        default: tr = std::sin(TWO_PI * 120.0f * t) * std::exp(-t / 0.008f); break;
-        }
-        out += tr * k[27] * k[27];
-    }
+    /* the transient (TRAN picks one of TR_NUM, TLEV its level; at full TLEV as loud as on the DN2 recording) */
+    if (trp.active())
+        out += trp.tick() * k[27];
     return out;
 }
 
@@ -721,7 +623,7 @@ float Voice::sourceTick()
     case M_FMDRUM: return fmDrum();
     /* the stock machines' levels against each other, as measured (FM DRUM the reference) */
     case M_WAVETONE: return waveTone() * 0.457f;
-    case M_SWARMER: return swarmer() * 0.832f;
+    case M_SWARMER: return swarmer() * 0.85f;   /* (the same) */
     case M_FASCIA: return fascia();
     /* RIFT's machines set level with the measured stock ones by loudness (tools/levelmatch: K-weighted, loudest 400 ms,
        the default sound and 16 variations on four notes; the DN2's own gain for them is not known yet) */
@@ -732,7 +634,7 @@ float Voice::sourceTick()
     case M_SPALL: return rift() * 2.7f;   /* (by loudness 12.6: its loud sounds would clip, so held at its loud end) */
     case M_STRATA: return rift() * 0.53f;
     case M_JUNCTION: return rift() * 3.26f;
-    default: return fmTone() * 0.35f;
+    default: return fmTone() * 1.57f;   /* (level against FM DRUM as a DN2 recording has it) */
     }
 }
 
@@ -809,6 +711,9 @@ float Voice::filterTick(float x)
     }
 }
 
+/* velocity: the DN2 gives 0.314 dB a step (40 dB over the range), as recorded on all four machines */
+static float velGain(float v) { return 0.3f * std::pow(10.0f, (v * 127.0f - 100.0f) * 0.0157f); }
+
 void Voice::render(float *L, float *R, int n)
 {
     if (!on)
@@ -822,12 +727,15 @@ void Voice::render(float *L, float *R, int n)
     const float aAtk = envT(v[VP_A_ATK]);
     const bool holdNote = v[VP_A_HLD] >= 0.995f;
     const float aHold = holdNote ? 0.0f : envT(v[VP_A_HLD]) * 0.5f;
-    const float decCo = co(envT(v[VP_A_DEC]) * 0.3f, sr), relCo = co(envT(v[VP_A_REL]) * 0.3f, sr);
+    /* amp DEC/REL time constants: REL 24 falls 60 dB in about 100 ms as recorded from a DN2 (tau 14.5 ms),
+       the top end unchanged (tau 2.4 s) */
+    auto ampT = [](float x) { return x < 0.003f ? 0.0f : 0.0145f * std::pow(165.5f, (x - 0.189f) / 0.811f); };
+    const float decCo = co(ampT(v[VP_A_DEC]), sr), relCo = co(ampT(v[VP_A_REL]), sr);
     const float od = v[VP_X_OVR], odG = 1.0f + od * od * 30.0f;
     const bool odPost = v[VP_X_ODRT] > 0.5f, srrPost = v[VP_X_SRRT] > 0.5f;
     const float srrStep = 1.0f + v[VP_X_SRR] * v[VP_X_SRR] * 63.0f;
     const float bits = v[VP_X_BR] < 0.005f ? 0.0f : std::exp2(16.0f - 15.0f * v[VP_X_BR]);
-    const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * (0.25f + 0.75f * vel);   /* (headroom: sixteen tracks share the mix) */
+    const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * velGain(vel);   /* (headroom: sixteen tracks share the mix) */
     for (int i = 0; i < n; ++i) {
         float x = sourceTick();
         age += dt;

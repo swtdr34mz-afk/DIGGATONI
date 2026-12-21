@@ -11,6 +11,7 @@ namespace
 {
 using namespace lcd;
 /* the layout (panel units, 1290 x 1056) */
+const juce::Colour GREY(0xffa9adb2);   /* the off beats' steps */
 constexpr float TOP_Y = 14.0f, TOP_H = 40.0f, PAGE_W = 44.0f;
 constexpr float G_Y = 70.0f, ROW_H = (1056.0f - G_Y - 14.0f) / 16.0f;
 constexpr float NAME_X = 14.0f, NAME_W = 150.0f, MUTE_X = 170.0f, MUTE_W = 36.0f;
@@ -97,20 +98,26 @@ void Seq::paint(juce::Graphics &g)
         dotText(g, "M", mr, 11.0f, muted ? YEL : OR, juce::Justification::centred, muted);
         /* the steps */
         const int now = e.stepNow[t].load();
+        /* the beats: steps 1-4 and 9-12 in colour, 5-8 and 13-16 grey */
+        for (int q = 0; q < 4; ++q) {
+            g.setColour((q & 1 ? GREY : OR).withAlpha(q & 1 ? 0.07f : 0.13f));
+            g.fillRect(SX + (float)q * 4.0f * SW - 1.0f, row.getY(), 4.0f * SW, row.getHeight() - 2.0f);
+        }
         for (int k = 0; k < 16; ++k) {
             const int s = page * 16 + k;
             const Step &st = tr.s[s];
             const juce::Rectangle<float> r(SX + (float)k * SW + 2.0f, row.getY() + 3.0f, SW - 6.0f, row.getHeight() - 8.0f);
             const float aa = a * (s < tr.length ? 1.0f : 0.3f);
+            const juce::Colour beat = (k / 4) & 1 ? GREY : OR;
             juce::Path b;
             b.addRectangle(r);
-            glowStroke(g, b, OR.withAlpha((k % 4 == 0 ? 0.5f : 0.28f) * aa), 1.0f);
+            glowStroke(g, b, beat.withAlpha((k % 4 == 0 ? 0.75f : 0.4f) * aa), 1.0f);
             if (st.type == TRIG_NOTE) {
                 const int v = st.vel == 255 ? defVel(t) : st.vel;
                 const auto f = r.reduced(4.0f);
-                g.setColour(OR.withAlpha(0.15f * aa));
+                g.setColour(beat.withAlpha(0.18f * aa));
                 g.fillRect(f);
-                g.setColour((st.accent ? HOT : OR).withAlpha(0.95f * aa));
+                g.setColour((st.accent ? HOT : beat).withAlpha(0.95f * aa));
                 g.fillRect(f.withTrimmedTop(f.getHeight() * (1.0f - juce::jlimit(0.08f, 1.0f, (float)v / 127.0f))));
             } else if (st.type == TRIG_LOCK) {
                 g.setColour(HOT.withAlpha(0.7f * aa));
