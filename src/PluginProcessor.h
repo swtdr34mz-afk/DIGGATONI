@@ -42,6 +42,19 @@ public:
     std::atomic<bool> hostPlaying{false};
     /* a note from the panel (the message thread): played in the next block */
     void audition(int track, int note) { auditionReq.store(track * 128 + note + 1); }
+    /* a note on / off from the panel's keyboard (the message thread), played in the next block */
+    void noteFromPanel(int track, int note, bool on)
+    {
+        int s1, n1, s2, n2;
+        fifo.prepareToWrite(1, s1, n1, s2, n2);
+        if (n1 > 0)
+            fifoBuf[(size_t)s1] = (on ? 1 : 0) | (track << 1) | (note << 8);
+        fifo.finishedWrite(n1);
+    }
+    std::atomic<int> selTrack{0};
+    std::atomic<float> bpmNow{120.0f};
+    std::atomic<float> uiScale{1.0f};
+    std::atomic<bool> uiScaleSet{false};
 
 private:
     std::unique_ptr<td::Engine> eng = std::make_unique<td::Engine>();
@@ -49,6 +62,8 @@ private:
     double sr = 48000.0, ownPpq = 0.0;
     bool ownWas = false;
     std::atomic<int> auditionReq{0};
+    juce::AbstractFifo fifo{64};
+    std::array<int, 64> fifoBuf{};
     int auditionOff[td::NTR] = {};    /* (samples left of an audition note, its note) */
     int auditionNote[td::NTR] = {};
     int lastMach[td::NTR];

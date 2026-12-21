@@ -25,6 +25,17 @@
   - Tests: `tests/engine_tests.cpp` (38 Checks), `tools/render_demo.cpp` (16 Takte Groove), `tools/render_voice.cpp`.
   - Lokal bauen: JUCE 8.0.15 nach /tmp/juce, `cmake -S . -B build -G Ninja -DDG_JUCE_DIR=/tmp/juce -DDG_LOCAL_TEST=ON` (braucht libxrandr/xinerama/xcursor/asound-dev).
 
+## Stand (21.12.2026, Panel v1)
+- `src/ui/Panel.*`: DN2-Layout im HERZRASEN-Look (Teile aus HERZRASEN: Knob, Encoder, Key, StepKey, Display, Glas,
+  Hintergrund; Render/Art unverändert kopiert), eine Leuchtfarbe Tomatenorange (GLOW 0xffff6a2c), Rigatoni im Glas.
+  Seiten TRIG, SYN1-4, FLTR1-2, AMP, FX, LFO1-3, FUNC+FX: DELAY/REVERB/CHORUS, FUNC+MOD: COMP. TRK/MUTE/KEYB rasten ein,
+  RTRG, FILL, Trig-Key klicken = Trig, Rechtsklick/lang = Lock-Step (Encoder schreiben Locks, Pfeile Note/Micro),
+  FUNC+REC/PLAY/STOP = Copy/Clear/Paste Spur, FUNC+PAGE = Länge, PTN = nächstes Pattern, TAP.
+- Editor: Bar (Name, Hinweis, Ko-fi, SIZE A-/A+), Größe gespeichert (WindowSize, Ordner DIGGATONI), Section-Zoom-Driver (noch ohne Sektionen).
+- `tools/snapshot.cpp` (-DDG_SNAPSHOT=ON): PNG + Überlappungs-Check.
+- Fehlt noch vor Release: SOUND- und SEQ-Ansicht (PANEL | SOUND | SEQ wie HERZRASEN), ?-Knopf + Tooltips + Manual,
+  Presets (Init + 3 SIGNATURE) mit Dropdown, Section Zoom, Live-Rec, Song/Chain, Mac-Icon, Homepage-Karte.
+
 ## Offene Punkte
 
 1. (erledigt bis auf Song-Modus, Chains, Live-Rec, Presets) Gerüst.
@@ -35,4 +46,4 @@
 5. Release: erste Notiz mit `[major]` (wird 1.0), Homepage-Karte, Manual, SIGNATURE-Presets (3: Poly, Pad, Bass).
 
 ## Nächster Schritt
-- Panel (Punkt 2): erst Vorschau-Bild an Tom, dann bauen. Klang-Feedback zu den Demos einarbeiten.
+- Toms Feedback zum Panel-Bild (DIGGATONI-panel-v1.png) einarbeiten, dann SOUND/SEQ-Ansicht, ?/Tooltips/Manual, Presets.

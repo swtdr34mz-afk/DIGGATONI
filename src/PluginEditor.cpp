@@ -1,95 +1,99 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include "PluginEditor.h"
+#include "WindowSize.h"
+#include "../common/SwtdHelp.h"
 
-using namespace td;
-
-namespace
+namespace dgui
 {
-const juce::Colour BG(0xff17181b), PLATE(0xff24262b), INK(0xffe8e2d6), DIM(0xff8a8d93), LIT(0xffff8a3d);
-}
+juce::Rectangle<float> Bar::box(int b) const { return {b == 0 ? 1486.0f : 1540.0f, 7.0f, 46.0f, (float)H - 14.0f}; }
 
-DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p)
+void Bar::paint(juce::Graphics &g)
 {
-    setSize(960, 400);
-    playR = {24, 70, 96, 44};
-    machR = {140, 70, 220, 44};
-    for (int t = 0; t < NTR; ++t)
-        trackR[t] = {24 + t * 57, 150, 50, 50};
-    for (int i = 0; i < 16; ++i)
-        stepR[i] = {24 + i * 57, 250, 50, 70};
-    startTimerHz(30);
-}
-
-void DgEditor::paint(juce::Graphics &g)
-{
-    g.fillAll(BG);
-    g.setColour(INK);
-    g.setFont(juce::FontOptions(30.0f, juce::Font::bold));
-    g.drawText("DIGGATONI", 24, 14, 400, 40, juce::Justification::centredLeft);
-    g.setColour(DIM);
-    g.setFont(juce::FontOptions(13.0f));
-    g.drawText("test page - the panel is in the works", 24, 340, 600, 20, juce::Justification::centredLeft);
-    g.drawText("MIDI channel n plays track n", 24, 360, 600, 20, juce::Justification::centredLeft);
-    auto &e = proc.engine();
-    const bool playing = proc.ownPlay.load() || proc.hostPlaying.load();
-    g.setColour(playing ? LIT : PLATE);
-    g.fillRoundedRectangle(playR.toFloat(), 6.0f);
-    g.setColour(playing ? BG : INK);
-    g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
-    g.drawText(playing ? "STOP" : "PLAY", playR, juce::Justification::centred);
-    g.setColour(PLATE);
-    g.fillRoundedRectangle(machR.toFloat(), 6.0f);
-    g.setColour(INK);
-    g.drawText(juce::String("T") + juce::String(track + 1) + "  " + MACH_NAME[e.machineOf(track)], machR, juce::Justification::centred);
-    const uint32_t fl = e.flash.exchange(0);
-    for (int t = 0; t < NTR; ++t) {
-        const bool sel = t == track, hit = (fl >> t) & 1u;
-        g.setColour(sel ? LIT.withAlpha(0.9f) : PLATE.brighter(hit ? 0.5f : 0.0f));
-        g.fillRoundedRectangle(trackR[t].toFloat(), 5.0f);
-        g.setColour(sel ? BG : INK);
-        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-        g.drawText(juce::String(t + 1), trackR[t], juce::Justification::centred);
-    }
-    const auto &ts = e.pat[e.patIndex.load()].t[track];
-    const int now = e.stepNow[track].load();
-    for (int i = 0; i < 16; ++i) {
-        const bool on = ts.s[i].type == TRIG_NOTE;
-        g.setColour(on ? LIT : PLATE);
-        g.fillRoundedRectangle(stepR[i].toFloat(), 5.0f);
-        if (i == now) {
-            g.setColour(INK);
-            g.drawRoundedRectangle(stepR[i].toFloat().reduced(1.5f), 5.0f, 2.5f);
-        }
-        g.setColour(on ? BG : DIM);
-        g.setFont(juce::FontOptions(13.0f));
-        g.drawText(juce::String(i + 1), stepR[i], juce::Justification::centred);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff2a2220), 0, 0, juce::Colour(0xff141010), 0, (float)H, false));
+    g.fillRect(0.0f, 0.0f, (float)Panel::W, (float)H);
+    g.setColour(juce::Colour(0xff080606));
+    g.fillRect(0.0f, (float)H - 2.0f, (float)Panel::W, 2.0f);
+    g.setColour(juce::Colour(0xffff8a4c));
+    g.setFont(font(19.0f, true));
+    g.drawText("DIGGATONI", juce::Rectangle<float>(18.0f, 0.0f, 300.0f, (float)H), juce::Justification::centredLeft);
+    g.setColour(juce::Colour(0xff9a8e80));
+    g.setFont(font(13.0f, false));
+    g.drawText("right-click a trig key: lock it  /  TRK + trig key: a track  /  MIDI channel n plays track n",
+               juce::Rectangle<float>(170.0f, 0.0f, 900.0f, (float)H), juce::Justification::centredLeft);
+    g.setColour(juce::Colour(0xffd8cfc2));
+    g.setFont(font(15.0f, true));
+    g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
+    for (int b = 0; b < 2; ++b) {
+        auto r = box(b);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3530), r.getX(), r.getY(), juce::Colour(0xff26221e), r.getX(), r.getBottom(), false));
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(juce::Colour(0xff0c0b0a));
+        g.drawRoundedRectangle(r, 5.0f, 1.2f);
+        g.setColour(juce::Colour(0xffeae2d2));
+        g.setFont(font(17.0f, true));
+        g.drawText(b == 0 ? "A-" : "A+", r, juce::Justification::centred);
     }
 }
 
-void DgEditor::mouseDown(const juce::MouseEvent &ev)
+void Bar::mouseDown(const juce::MouseEvent &e)
 {
-    const auto p = ev.getPosition();
-    auto &e = proc.engine();
-    if (playR.contains(p)) {
-        proc.ownPlay.store(!proc.ownPlay.load());
-    } else if (machR.contains(p)) {
-        auto *mp = proc.param(pidx(track, TP_MACH));
-        const int m = (e.machineOf(track) + 1) % NMACH;
-        mp->beginChangeGesture();
-        mp->setValueNotifyingHost(choiceValue(m, NMACH));
-        mp->endChangeGesture();
-    } else {
-        for (int t = 0; t < NTR; ++t)
-            if (trackR[t].contains(p)) {
-                track = t;
-                proc.audition(t, (int)std::lround(proc.param(pidx(t, TP_T_NOTE))->get() * 127.0f));
-            }
-        for (int i = 0; i < 16; ++i)
-            if (stepR[i].contains(p)) {
-                Step &s = e.pat[e.patIndex.load()].t[track].s[i];
-                s.type = s.type == TRIG_NOTE ? TRIG_NONE : TRIG_NOTE;
-            }
-    }
-    repaint();
+    const auto p = e.position;
+    for (int b = 0; b < 2; ++b)
+        if (box(b).contains(p) && onSize)
+            onSize(b == 0 ? -0.1f : 0.1f);
+}
+} // namespace dgui
+
+DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p)
+{
+    addAndMakeVisible(bar);
+    addAndMakeVisible(holder);
+    holder.addAndMakeVisible(panel);
+    addAndMakeVisible(kofi);
+    zoom = std::make_unique<szoom::Driver>(holder, panel, (float)dgui::Panel::W, (float)dgui::Panel::H, juce::Colour(0xffff6a2c),
+                                           juce::Colour(0xff0b0a0a), &panel.sharp);
+    zoom->setSections(panel.zoomSections());
+    const double W = dgui::Panel::W, H = dgui::Panel::H + dgui::Bar::H;
+    auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
+    if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        area = d->userArea;
+    const double fit = juce::jlimit(0.4, 2.0, juce::jmin((area.getWidth() - 40) / W, (area.getHeight() - 90) / H));
+    const double kept = (double)proc.uiScale.load();
+    const bool keptSet = proc.uiScaleSet.load();
+    setResizable(true, true);
+    setResizeLimits((int)(W * 0.4), (int)(H * 0.4), (int)(W * fit), (int)(H * fit));
+    if (auto *c = getConstrainer())
+        c->setFixedAspectRatio(W / H);
+    /* the first time: at most 100 %, at most ~70 % of the screen (hosts add their own frame) */
+    double s = keptSet ? kept : winsize::last(juce::jmin(1.0, fit * 0.72));
+    s = juce::jlimit(0.4, fit, s);
+    bar.onSize = [this, fit](float d) {
+        const double sc = juce::jlimit(0.4, fit, (double)getWidth() / dgui::Panel::W + d);
+        setSize((int)std::lround(dgui::Panel::W * sc), (int)std::lround((dgui::Panel::H + dgui::Bar::H) * sc));
+    };
+    sized = true;
+    setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    swtd::fitToScreen(*this);
+}
+
+DgEditor::~DgEditor() { winsize::remember((double)proc.uiScale.load()); }
+
+void DgEditor::resized()
+{
+    const float s = (float)getWidth() / (float)dgui::Panel::W;
+    const int bh = (int)std::lround(dgui::Bar::H * s);
+    bar.setTransform(juce::AffineTransform::scale(s));
+    bar.setBounds(0, 0, dgui::Panel::W, dgui::Bar::H);
+    holder.setBounds(0, bh, getWidth(), juce::jmax(1, getHeight() - bh));
+    panel.setBounds(0, 0, dgui::Panel::W, dgui::Panel::H);
+    if (zoom)
+        zoom->resized();
+    /* Ko-fi: on the bar, between the hint and SIZE, as tall as the A- / A+ keys */
+    kofi.setBounds(juce::Rectangle<float>(1388.0f * s, 8.0f * s, 30.0f * s, 30.0f * s).toNearestInt());
+    if (!sized)
+        return;
+    proc.uiScale.store(s);
+    proc.uiScaleSet.store(true);
+    winsize::remember((double)s);
 }

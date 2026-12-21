@@ -1,21 +1,44 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
-/* A plain test page until the real panel comes: PLAY, the sixteen tracks (click: select and hear it), the sixteen
- * steps of the selected track (click: a trig on / off), its machine. Everything else through the host's controls. */
+/* The window: the bar on top (the name, PLAY's state, the size A- / A+, Ko-fi) and the panel (ui/Panel.h) under it,
+ * scaled to the window's width; the window keeps its shape. Its size is kept with the project, and a new instance
+ * opens at the size last used, never larger than the screen. */
 #pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
+#include "SectionZoom.h"
+#include "ui/Panel.h"
+#include "../common/SwtdKofi.h"
 
-class DgEditor : public juce::AudioProcessorEditor, private juce::Timer
+namespace dgui
+{
+class Bar : public juce::Component
 {
 public:
-    explicit DgEditor(DgProcessor &p);
-    ~DgEditor() override { stopTimer(); }
+    static constexpr int H = 46;
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
+    std::function<void(float)> onSize;
+    juce::Rectangle<float> box(int b) const;   /* 0 A-, 1 A+ */
+};
+} // namespace dgui
+
+class DgEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit DgEditor(DgProcessor &);
+    ~DgEditor() override;
+    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a0a)); }
+    void resized() override;
+    dgui::Panel &getPanel() { return panel; }
 
 private:
     DgProcessor &proc;
-    int track = 0;
-    juce::Rectangle<int> playR, trackR[td::NTR], stepR[16], machR;
-    void timerCallback() override { repaint(); }
+    juce::SharedResourcePointer<dgui::Shared> shared;   /* (the fonts: alive as long as the window) */
+    dgui::Bar bar;
+    juce::Component holder;
+    dgui::Panel panel;
+    std::unique_ptr<szoom::Driver> zoom;
+    swtd::KofiButton kofi;
+    bool sized = false;
 };

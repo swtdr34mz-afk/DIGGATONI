@@ -75,6 +75,9 @@ juce_add_binary_data(DiggatoniData SOURCES
 set(DG_SOURCES
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/ui/Panel.cpp
+    src/ui/Render.cpp
+    src/ui/Art.cpp
     dsp/Engine.cpp
     dsp/Voice.cpp
     dsp/Params.cpp)
@@ -98,3 +101,14 @@ target_link_libraries(Diggatoni PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# a picture of the editor, without a window (tools/snapshot.cpp): -DDG_SNAPSHOT=ON
+option(DG_SNAPSHOT "build DiggatoniShot, the editor's picture" OFF)
+if(DG_SNAPSHOT)
+    juce_add_console_app(DiggatoniShot PRODUCT_NAME "DiggatoniShot")
+    target_sources(DiggatoniShot PRIVATE tools/snapshot.cpp ${DG_SOURCES})
+    target_include_directories(DiggatoniShot PRIVATE dsp src)
+    target_compile_definitions(DiggatoniShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
+    target_link_libraries(DiggatoniShot PRIVATE DiggatoniData juce::juce_audio_utils juce::juce_recommended_config_flags)
+endif()

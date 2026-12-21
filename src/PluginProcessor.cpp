@@ -2,6 +2,9 @@
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#ifndef JucePlugin_VersionString
+#define JucePlugin_VersionString "0.0"
+#endif
 
 using namespace td;
 
@@ -94,6 +97,20 @@ void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
         eng->noteOn(t, nt, 0.85f);
         auditionOff[t] = (int)(sr * 0.25), auditionNote[t] = nt;
     }
+    {   /* the panel's keyboard */
+        int s1, n1, s2, n2;
+        fifo.prepareToRead(fifo.getNumReady(), s1, n1, s2, n2);
+        for (int i = 0; i < n1 + n2; ++i) {
+            const int v = fifoBuf[(size_t)(i < n1 ? s1 + i : s2 + i - n1)];
+            const int t = (v >> 1) & 127, nt = (v >> 8) & 127;
+            if (v & 1)
+                eng->noteOn(t, nt, 0.85f);
+            else
+                eng->noteOff(t, nt);
+        }
+        fifo.finishedRead(n1 + n2);
+    }
+    bpmNow.store((float)bpm);
     float *L = buf.getWritePointer(0), *R = buf.getWritePointer(1);
     /* MIDI: channel n plays track n; the block cut at every event (sample-exact) */
     int pos = 0;
@@ -129,6 +146,8 @@ void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
 {
     juce::XmlElement x("DIGGATONI");
     x.setAttribute("version", JucePlugin_VersionString);
+    if (uiScaleSet.load())
+        x.setAttribute("uiScale", (double)uiScale.load());
     auto *pe = x.createNewChildElement("PARAMS");
     const auto &defs = params();
     for (size_t i = 0; i < ps.size(); ++i)
@@ -150,6 +169,10 @@ void DgProcessor::setStateInformation(const void *data, int size)
     auto x = getXmlFromBinary(data, size);
     if (!x || !x->hasTagName("DIGGATONI"))
         return;
+    if (x->hasAttribute("uiScale")) {
+        uiScale.store((float)x->getDoubleAttribute("uiScale", 1.0));
+        uiScaleSet.store(true);
+    }
     const auto &defs = params();
     if (auto *pe = x->getChildByName("PARAMS"))
         for (size_t i = 0; i < ps.size(); ++i)
