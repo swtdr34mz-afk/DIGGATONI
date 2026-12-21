@@ -25,7 +25,8 @@
   - Tests: `tests/engine_tests.cpp` (38 Checks), `tools/render_demo.cpp` (16 Takte Groove), `tools/render_voice.cpp`.
   - Lokal bauen: JUCE 8.0.15 nach /tmp/juce, `cmake -S . -B build -G Ninja -DDG_JUCE_DIR=/tmp/juce -DDG_LOCAL_TEST=ON` (braucht libxrandr/xinerama/xcursor/asound-dev).
 
-## Stand (21.12.2026, Panel v4)
+## Stand (21.12.2026, Panel v5)
+- Panel v5: Positionen und Größen aus einer geraden Draufsicht (788 x 650 px = 215 x 176 mm, L::P rechnet um), Beschriftung PRINT 1.75 wie am Gerät.
 - Panel v4: alle Tasten im DN2-Raster (L::trigCol / L::col, linke Spalte gleich verteilt), Tastengrößen nach Hardware (Trig 82x92, klein 72x60, Transport 110x62), Icons statt Text (Pfeile, Keyboard, Perform, Arp, Note, +/-). Offen: FUNC-Farbe (Original türkis, wir orange?).
 - `src/ui/Panel.*`: DN2-Format 1290 x 1056 (= 215 x 176 mm), Positionen aus der Thomann-Draufsicht abgemessen (L::P(x,y) rechnet Fotopixel in Panel-Einheiten um), Tasten wie im DN2-Handbuch 3.1 (PRESET, SETUP, VOICE, TEMPO, NO, YES, TRK, PTN, SONG, KEYB, REC/PLAY/STOP, FUNC, Pfeile, PAGE, ARP, -/+, NOTE, LEVEL/DATA), HERZRASEN-Look (Teile aus HERZRASEN: Knob, Encoder, Key, StepKey, Display, Glas,
   Hintergrund; Render/Art unverändert kopiert), eine Leuchtfarbe Tomatenorange (GLOW 0xffff6a2c), Rigatoni im Glas.
@@ -47,4 +48,4 @@
 5. Release: erste Notiz mit `[major]` (wird 1.0), Homepage-Karte, Manual, SIGNATURE-Presets (3: Poly, Pad, Bass).
 
 ## Nächster Schritt
-- Toms Feedback zum Panel-Bild (DIGGATONI-panel-v4.png) einarbeiten, dann SOUND/SEQ-Ansicht, ?/Tooltips/Manual, Presets.
+- Toms Feedback zum Panel-Bild (DIGGATONI-panel-v5.png) einarbeiten, dann SOUND/SEQ-Ansicht, ?/Tooltips/Manual, Presets.
