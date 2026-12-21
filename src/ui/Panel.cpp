@@ -730,13 +730,14 @@ struct Panel::Display : juce::Component
     void clear() { std::memset(px, 0, sizeof px); }
     void dot(int x, int y, uint8_t v = 255) { if (x >= 0 && x < 128 && y >= 0 && y < 64) px[y][x] = v; }
     void fill(int x0, int y0, int w, int h, uint8_t v = 255) { for (int y = y0; y < y0 + h; ++y) for (int x = x0; x < x0 + w; ++x) dot(x, y, v); }
-    int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21)
+    int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21, bool mixed = false)
     {
-        const juce::String s = s0.toUpperCase().substring(0, maxChars);
+        const juce::String s = (mixed ? s0 : s0.toUpperCase()).substring(0, maxChars);
         for (int i = 0; i < s.length(); ++i) {
             int ch = (int)s[i];
-            if (ch < 32 || ch > 95) ch = '?';
-            const uint8_t *gl = trui::DOTFONT[ch - 32];
+            const bool low = ch >= 'a' && ch <= 'z';
+            if (!low && (ch < 32 || ch > 95)) ch = '?';
+            const uint8_t *gl = low ? trui::DOTFONT_LOWER[ch - 'a'] : trui::DOTFONT[ch - 32];
             for (int r = 0; r < 7; ++r)
                 for (int c = 0; c < 5; ++c) {
                     const bool on = (gl[r] >> (4 - c)) & 1;
@@ -791,13 +792,17 @@ struct Panel::Display : juce::Component
         auto &e = panel.proc.engine();
         const int m = e.machineOf(panel.sel());
         const juce::String mn = juce::String(MACH_NAME[m]);
-        const juce::String mnice = mn.substring(0, 1) + mn.substring(1).toLowerCase();
+        juce::String mnice = m == M_FMTONE ? "FM Tone" : m == M_FMDRUM ? "FM Drum" : m == M_WAVETONE ? "WaveTone" : m == M_SWARMER ? "Swarmer"
+                                                                                                  : mn.substring(0, 1) + mn.substring(1).toLowerCase();
+        const int pages = m == M_SWARMER ? 1 : m == M_WAVETONE ? 3 : 4;
+        const int pg = (int)panel.page - (int)Panel::P_SYN1 + 1;
+        if (pages > 1 && pg >= 1 && pg <= 4) mnice << " (" << juce::String(juce::jmin(pg, pages)) << "/" << juce::String(pages) << ")";
         switch (panel.page) {
-        case Panel::P_TRIG: return "Trig Params";
-        case Panel::P_SYN1: return mnice + " (1/4)";
-        case Panel::P_SYN2: return mnice + " (2/4)";
-        case Panel::P_SYN3: return mnice + " (3/4)";
-        case Panel::P_SYN4: return mnice + " (4/4)";
+        case Panel::P_TRIG: return "Trig Parameters";
+        case Panel::P_SYN1: return mnice;
+        case Panel::P_SYN2: return mnice;
+        case Panel::P_SYN3: return mnice;
+        case Panel::P_SYN4: return mnice;
         case Panel::P_FLTR1: return "Filter (1/2)";
         case Panel::P_FLTR2: return "Filter (2/2)";
         case Panel::P_AMP: return "Amplitude";
@@ -828,6 +833,88 @@ struct Panel::Display : juce::Component
         line(x0, bot, xa, top); line(xa, top, xd, ys); line(xd, ys, juce::jmax(xd, xr), ys); line(juce::jmax(xd, xr), ys, x0 + w - 1, bot);
         for (int x : {xa, xd, juce::jmax(xd, xr)}) { fill(x - 1, (x == xa ? top : ys) - 1, 3, 3); fill(x, (x == xa ? top : ys), 1, 1, 0); }
     }
+    void line(int x1, int y1, int x2, int y2)
+    {
+        const int n = juce::jmax(std::abs(x2 - x1), std::abs(y2 - y1), 1);
+        for (int i = 0; i <= n; ++i) dot(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n);
+    }
+    void sine(int cx, int cy, float amp)
+    {
+        int px0 = -99, py0 = 0;
+        for (int x = -9; x <= 9; ++x) {
+            const int y = cy - (int)std::lround(std::sin((float)(x + 9) / 18.0f * 6.2832f) * amp);
+            if (px0 > -99) line(cx + px0, py0, cx + x, y);
+            px0 = x, py0 = y;
+        }
+    }
+    /* the Digitone II's pictures for its controls (by name): TUNE's box, the waves, FDBK's diamond, FOLD's arch ... */
+    bool picture(const juce::String &nm, int cx, int cy, float v, int k, int row)
+    {
+        if (nm == "TUNE" || nm == "TUN1" || nm == "TUN2") {   /* a box with a dotted centre line, the value's mark on it */
+            box(cx - 11, cy - 6, 23, 13);
+            for (int x = cx - 9; x <= cx + 9; x += 2) dot(x, cy + 1);
+            fill(cx, cy - 6, 1, 2); fill(cx, cy + 5, 1, 2);
+            const int mx = cx - 8 + (int)std::lround(v * 16.0f);
+            fill(mx - 1, cy - 2, 3, 5);
+            return true;
+        }
+        if (nm == "WAV1" || nm == "WAV2" || nm == "OP.C" || nm == "OPAB" || nm == "HARM") { sine(cx, cy, 4.5f); return true; }
+        if (nm == "FDBK") { line(cx, cy - 6, cx + 6, cy); line(cx + 6, cy, cx, cy + 6); line(cx, cy + 6, cx - 6, cy); line(cx - 6, cy, cx, cy - 6); return true; }
+        if (nm == "FOLD") {
+            for (int a = 0; a <= 20; ++a) { const float t = 3.1416f * (float)a / 20.0f; dot(cx - (int)std::lround(std::cos(t) * 8.0f), cy + 4 - (int)std::lround(std::sin(t) * 8.0f)); }
+            return true;
+        }
+        if (nm == "STIM") { fill(cx - 6, cy - 7, 1, 13); fill(cx - 6, cy + 5, 13, 1); return true; }
+        if (nm == "SDEP" || nm == "DRIF") { for (int y = cy - 7; y < cy + 4; y += 2) dot(cx, y); for (int x = cx - 6; x <= cx + 6; x += 2) dot(x, cy + 5); fill(cx - 6, cy + 6, 13, 1); return true; }
+        if (nm == "DTUN") { for (int i = 0; i < 3; ++i) line(cx - 9, cy - 4 + i * 4, cx + 9, cy - 2 + i * 4); return true; }
+        if (nm == "PD1" || nm == "PD2") {
+            const int sx = cx - 8 + (int)std::lround(v * 16.0f);
+            line(cx - 9, cy, sx, cy); fill(sx, cy - 4, 1, 5); line(sx, cy - 4, cx + 9, cy - 4); fill(cx + 9, cy - 4, 1, 5);
+            for (int y = cy - 7; y <= cy + 6; y += 2) dot(cx, y);
+            return true;
+        }
+        if (nm == "OFS1" || nm == "OFS2") {
+            fill(cx - 9, cy - 4, 19, 1); fill(cx - 9, cy + 4, 19, 1);
+            const int mx = cx - 8 + (int)std::lround(v * 16.0f);
+            fill(mx, cy - 6, 1, 13); fill(cx - 9, cy, 19, 1);
+            return true;
+        }
+        if (nm == "ALGO") {   /* the operators: two over one */
+            box(cx - 8, cy - 7, 6, 6); box(cx + 2, cy - 7, 6, 6); box(cx - 3, cy + 1, 6, 6);
+            line(cx - 5, cy - 1, cx - 1, cy + 1); line(cx + 5, cy - 1, cx + 1, cy + 1);
+            strC(juce::String((int)std::lround(v * 7.0f) + 1), cx + 9, cy + 1, false, 1);
+            return true;
+        }
+        if (nm == "MIX" && panel.page >= Panel::P_SYN1 && panel.page <= Panel::P_SYN4) {   /* X ... Y with the mark between */
+            str("X", cx - 10, cy - 7); str("Y", cx + 6, cy - 7);
+            box(cx - 10, cy + 2, 21, 5);
+            fill(cx - 9 + (int)std::lround(v * 17.0f), cy + 1, 2, 7);
+            return true;
+        }
+        if (nm == "SWRM" || nm == "MAIN" || nm == "ANIM") {   /* a slope, steeper with the value */
+            const int h = 2 + (int)std::lround(v * 10.0f);
+            line(cx - 8, cy - h / 2, cx + 7, cy + h / 2); fill(cx - 8, cy - h / 2 - 2, 1, 4); fill(cx + 7, cy + h / 2 - 2, 1, 4);
+            return true;
+        }
+        if (nm == "DET") {   /* the swarm's voices spread around the centre */
+            const float spread = 1.0f + v * 3.0f;
+            for (int i = -3; i <= 3; ++i) { const int x = cx + (int)std::lround((float)i * spread); fill(x, cy - 5 + std::abs(i), 1, 10 - std::abs(i)); }
+            fill(cx - 10, cy + 5, 21, 1);
+            return true;
+        }
+        if (nm.startsWith("N.MO") || nm == "NMOD") { for (int x = cx - 9; x <= cx + 9; x += 2) dot(x, cy); fill(cx - 1 + (int)std::lround((v - 0.5f) * 14.0f), cy - 1, 3, 3); return true; }
+        if (nm.startsWith("M.OC")) { fill(cx - 4, cy - 6, 1, 13); for (int i = 0; i < 3; ++i) { fill(cx - 6, cy - 6 + i * 6, 5, 1); str(juce::String(-i), cx + 1, cy - 7 + i * 5); } return true; }
+        if (nm == "BASE" && k % 4 < 3 && panel.slot(k + 1).name.toUpperCase() == "WDTH") {   /* BASE and WDTH: one wide picture */
+            const auto s2 = panel.slot(k + 1);
+            const float w = s2.param >= 0 ? panel.proc.param(s2.param)->get() : 1.0f;
+            box(cx - 12, cy - 7, 50, 15);
+            fill(cx - 10 + (int)std::lround(v * 20.0f), cy - 3, juce::jmax(1, (int)std::lround(w * 44.0f) - (int)std::lround(v * 20.0f)), 1);
+            fill(cx - 12, cy, 50, 1);
+            juce::ignoreUnused(row);
+            return true;
+        }
+        return false;
+    }
     void compose()
     {
         clear();
@@ -841,7 +928,7 @@ struct Panel::Display : juce::Component
         fill(0, 0, 20, 9);
         str(pBlink ? pn.substring(0, 2) + "P" : pn, 1, 1, true, 3);
         fill(22, 0, 106, 9);
-        str(title(), 24, 1, true, 17);
+        str(title(), 24, 1, true, 17, true);
         if (juce::Time::getMillisecondCounter() < panel.msgUntil) {
             strC(panel.msgA, 64, 22, false, 21);
             strC(panel.msgB, 64, 36, false, 21);
@@ -886,6 +973,10 @@ struct Panel::Display : juce::Component
                 strC(nm, cx, ly, lk, 4);
                 continue;
             }
+            if (nm == "WDTH" && k % 4 > 0 && panel.slot(k - 1).name.toUpperCase() == "BASE" && !showVal && !lk) {   /* (drawn with BASE) */
+                strC(nm, cx, ly, lk, 4);
+                continue;
+            }
             if (showVal || lk) {
                 const juce::String v = panel.slotValue(k).substring(0, 4);
                 box(cx - 12, iy - 6, 25, 13);
@@ -893,12 +984,12 @@ struct Panel::Display : juce::Component
             } else if (d.kind == K_ONOFF) {
                 toggle(cx, iy, frac > 0.5f);
             } else if (d.kind == K_CHOICE || d.kind == K_NOTE || d.kind == K_LEN || d.kind == K_BPM || d.kind == K_LDST || d.kind == K_ARPOFS
-                       || d.steps > 1 || (d.kind == K_SYN && juce::StringArray({"C", "A", "B", "ALGO", "RATA", "RATB", "OP.C", "OPAB", "WAV1", "WAV2", "TBL1", "TBL2",
-                                                                               "TYPE", "MOD", "M.OC", "MAIN", "PHRT", "TUN1", "TUN2", "TUNE"}).contains(nm.substring(0, 4)))) {
+                       || d.steps > 1 || (d.kind == K_SYN && juce::StringArray({"C", "A", "B", "RATA", "RATB", "TBL1", "TBL2", "TYPE", "MOD", "PHRT"}).contains(nm.substring(0, 4)))) {
                 box(cx - 12, iy - 6, 25, 13);
                 strC(panel.slotValue(k).substring(0, 4), cx, iy - 3, false, 4);
-            } else if (nm == "VOL" || nm == "LEV" || nm.startsWith("LEV") || nm == "LVL") {
+            } else if (nm == "VOL" || nm.startsWith("LEV") || nm == "LVL" || nm == "NLEV" || nm == "N.LE" || nm == "TLEV" || nm == "T.LE") {
                 slider(cx, iy - 7, 15, frac);
+            } else if (picture(nm, cx, iy, frac, k, row)) {
             } else {
                 knob(cx, iy, frac, d.kind == K_BI || d.kind == K_PAN);
             }
