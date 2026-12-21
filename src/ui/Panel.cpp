@@ -725,28 +725,53 @@ struct Panel::Display : juce::Component
     juce::Image glass, lit;
     float glassScale = 0.0f;
     uint64_t litHash = 0;
-    uint8_t px[64][128] = {};
+    /* the screen at twice its drawing grid: the pictures are drawn on the 128 x 64 grid (each dot 2 x 2), the
+       letters on the fine one, as the Digitone II draws them - bold labels, a thin title */
+    static constexpr int PW = 256, PH = 128;
+    uint8_t px[PH][PW] = {};
     explicit Display(Panel &pn) : panel(pn) { setBounds(L::OLED.getSmallestIntegerContainer()); }
     void clear() { std::memset(px, 0, sizeof px); }
-    void dot(int x, int y, uint8_t v = 255) { if (x >= 0 && x < 128 && y >= 0 && y < 64) px[y][x] = v; }
+    void hdot(int x, int y, uint8_t v = 255) { if (x >= 0 && x < PW && y >= 0 && y < PH) px[y][x] = v; }
+    void dot(int x, int y, uint8_t v = 255) { hdot(2 * x, 2 * y, v); hdot(2 * x + 1, 2 * y, v); hdot(2 * x, 2 * y + 1, v); hdot(2 * x + 1, 2 * y + 1, v); }
     void fill(int x0, int y0, int w, int h, uint8_t v = 255) { for (int y = y0; y < y0 + h; ++y) for (int x = x0; x < x0 + w; ++x) dot(x, y, v); }
-    int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21, bool mixed = false)
+    /* a filled bar with its four corners rounded off (the header's boxes) */
+    void bar(int x0, int y0, int w, int h)
     {
-        const juce::String s = (mixed ? s0 : s0.toUpperCase()).substring(0, maxChars);
+        fill(x0, y0, w, h);
+        const int X0 = 2 * x0, Y0 = 2 * y0, X1 = 2 * (x0 + w) - 1, Y1 = 2 * (y0 + h) - 1;
+        for (auto [x, y] : {std::pair{X0, Y0}, {X1, Y0}, {X0, Y1}, {X1, Y1}}) hdot(x, y, 0);
+    }
+    /* letters: bold (the labels and values: columns 2-1-2-1-2 dots wide, rows two high), thin (the titles: one dot
+       wide, two high) or small (one dot each way: two lines in one box) */
+    enum Style { BOLD, THIN, SMALL };
+    static int glyphAdv(Style st) { return st == BOLD ? 9 : 6; }
+    static int glyphH(Style st) { return st == SMALL ? 7 : 14; }
+    int strS(const juce::String &s0, int X, int Y, Style st, bool inv, int maxChars)
+    {
+        static const int CX[5] = {0, 2, 3, 5, 6}, CW[5] = {2, 1, 2, 1, 2};
+        const juce::String s = (st == THIN ? s0 : s0.toUpperCase()).substring(0, maxChars);
+        const int adv = glyphAdv(st), ry = st == SMALL ? 1 : 2;
+        const uint8_t v = inv ? 0 : 255;
         for (int i = 0; i < s.length(); ++i) {
             int ch = (int)s[i];
             const bool low = ch >= 'a' && ch <= 'z';
             if (!low && (ch < 32 || ch > 95)) ch = '?';
             const uint8_t *gl = low ? trui::DOTFONT_LOWER[ch - 'a'] : trui::DOTFONT[ch - 32];
             for (int r = 0; r < 7; ++r)
-                for (int c = 0; c < 5; ++c) {
-                    const bool on = (gl[r] >> (4 - c)) & 1;
-                    if (on != inv) dot(x + i * 6 + c, y + r);
-                    else if (inv) dot(x + i * 6 + c, y + r, 0);
-                }
-            if (inv) for (int r = 0; r < 7; ++r) dot(x + i * 6 + 5, y + r);
+                for (int c = 0; c < 5; ++c)
+                    if ((gl[r] >> (4 - c)) & 1)
+                        for (int yy = 0; yy < ry; ++yy) {
+                            if (st == BOLD) for (int w = 0; w < CW[c]; ++w) hdot(X + i * adv + CX[c] + w, Y + r * ry + yy, v);
+                            else hdot(X + i * adv + c, Y + r * ry + yy, v);
+                        }
         }
-        return x + s.length() * 6;
+        return s.length() * adv - (st == BOLD ? 1 : 1);
+    }
+    /* (the coarse-grid callers: bold labels, the title thin) */
+    int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21, bool mixed = false)
+    {
+        const int w = strS(s0, 2 * x, 2 * y, mixed ? THIN : BOLD, inv, maxChars);
+        return x + (w + 1) / 2;
     }
     void knobIcon(int cx, int cy, float v)
     {
@@ -761,8 +786,18 @@ struct Panel::Display : juce::Component
        track's level), eight cells in two rows: each control as its picture, the value while it is turned ---- */
     void box(int x, int y, int w, int h) { fill(x, y, w, 1); fill(x, y + h - 1, w, 1); fill(x, y, 1, h); fill(x + w - 1, y, 1, h); }
     void dotBox(int x, int y, int w, int h) { for (int i = x; i < x + w; i += 2) { dot(i, y); dot(i, y + h - 1); } for (int j = y; j < y + h; j += 2) { dot(x, j); dot(x + w - 1, j); } }
-    int strW(const juce::String &s) const { return s.length() * 6 - 1; }
-    void strC(const juce::String &s, int cx, int y, bool inv = false, int maxChars = 4) { const auto t = s.toUpperCase().substring(0, maxChars); str(t, cx - strW(t) / 2, y, inv, maxChars); }
+    /* centred on cx (on the fine grid, so an odd width sits exactly in the middle) */
+    void strC(const juce::String &s, int cx, int y, bool inv = false, int maxChars = 5, Style st = BOLD)
+    {
+        const auto t = s.toUpperCase().substring(0, maxChars);
+        const int w = t.length() * glyphAdv(st) - 1;
+        strS(t, 2 * cx + 1 - w / 2, 2 * y, st, inv, maxChars);
+    }
+    void strCy(const juce::String &s, int cx, int Y, Style st, int maxChars = 6)   /* (fine y) */
+    {
+        const auto t = s.toUpperCase().substring(0, maxChars);
+        strS(t, 2 * cx + 1 - (t.length() * glyphAdv(st) - 1) / 2, Y, st, false, maxChars);
+    }
     void knob(int cx, int cy, float v, bool bi)
     {
         for (int a = 0; a < 36; ++a) {
@@ -921,6 +956,21 @@ struct Panel::Display : juce::Component
         }
         return false;
     }
+    /* a value in its box: one line bold, or two parts (B's two ratios) as two small lines */
+    void valueBox(const juce::String &v0, int cx, int cy)
+    {
+        box(cx - 12, cy - 6, 25, 13);
+        const juce::String v = v0.trim();
+        const int sep = v.indexOfAnyOf(":/");
+        if (sep > 0 && v.length() > 5) {
+            strCy(v.substring(0, sep).trim(), cx, 2 * cy - 8, SMALL);
+            strCy(v.substring(sep + 1).trim(), cx, 2 * cy + 2, SMALL);
+        } else if (v.length() > 5) {
+            strCy(v, cx, 2 * cy - 3, SMALL, 7);
+        } else {
+            strC(v, cx, cy - 3, false, 5);
+        }
+    }
     void compose()
     {
         clear();
@@ -931,10 +981,10 @@ struct Panel::Display : juce::Component
         const int pat = e.patIndex.load();
         const bool pBlink = p.perform.load() && (juce::Time::getMillisecondCounter() / 400) % 2 == 0;   /* PERFORM KIT: a flashing P */
         const juce::String pn = juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1).paddedLeft('0', 2);
-        fill(0, 0, 20, 9);
-        str(pBlink ? pn.substring(0, 2) + "P" : pn, 1, 1, true, 3);
-        fill(22, 0, 106, 9);
-        str(title(), 24, 1, true, 17, true);
+        bar(0, 0, 20, 9);
+        strC(pBlink ? pn.substring(0, 2) + "P" : pn, 10, 1, true, 3);
+        bar(22, 0, 106, 9);
+        str(title(), 24, 1, true, 20, true);
         if (juce::Time::getMillisecondCounter() < panel.msgUntil) {
             strC(panel.msgA, 64, 22, false, 21);
             strC(panel.msgB, 64, 36, false, 21);
@@ -974,32 +1024,30 @@ struct Panel::Display : juce::Component
             const float frac = p.param(s.param)->get();
             const bool lk = panel.slotLocked(k);
             const bool showVal = panel.turnSlot == k && juce::Time::getMillisecondCounter() < panel.turnUntil;
-            const juce::String nm = s.name.toUpperCase();
+            juce::String nm = s.name.toUpperCase();
+            if (nm.length() > 2 && (nm.endsWith(" A") || nm.endsWith(" B"))) nm = nm.dropLastCharacters(2);
             if ((envTop && row == 0) || fmEnv) {   /* (the row's picture is the envelope; the cells keep their names) */
-                strC(nm, cx, ly, lk, 4);
+                strC(nm, cx, ly, lk, 5);
                 continue;
             }
             if ((nm == "WDTH" || nm == "RESO") && k % 4 > 0 && juce::StringArray({"BASE", "FREQ"}).contains(panel.slot(k - 1).name.toUpperCase()) && !showVal && !lk) {   /* (drawn with BASE) */
-                strC(nm, cx, ly, lk, 4);
+                strC(nm, cx, ly, lk, 5);
                 continue;
             }
             if (showVal || lk) {
-                const juce::String v = panel.slotValue(k).substring(0, 4);
-                box(cx - 12, iy - 6, 25, 13);
-                strC(v, cx, iy - 3, false, 4);
+                valueBox(panel.slotValue(k), cx, iy);
             } else if (d.kind == K_ONOFF) {
                 toggle(cx, iy, frac > 0.5f);
             } else if (d.kind == K_CHOICE || d.kind == K_NOTE || d.kind == K_LEN || d.kind == K_BPM || d.kind == K_LDST || d.kind == K_ARPOFS
                        || d.steps > 1 || (d.kind == K_SYN && juce::StringArray({"C", "A", "B", "RATA", "RATB", "TBL1", "TBL2", "TYPE", "MOD", "PHRT"}).contains(nm.substring(0, 4)))) {
-                box(cx - 12, iy - 6, 25, 13);
-                strC(panel.slotValue(k).substring(0, 4), cx, iy - 3, false, 4);
+                valueBox(panel.slotValue(k), cx, iy);
             } else if (nm == "VOL" || nm.startsWith("LEV") || nm == "LVL" || nm == "NLEV" || nm == "N.LE" || nm == "TLEV" || nm == "T.LE") {
                 slider(cx, iy - 7, 15, frac);
             } else if (picture(nm, cx, iy, frac, k, row)) {
             } else {
                 knob(cx, iy, frac, d.kind == K_BI || d.kind == K_PAN);
             }
-            strC(nm, cx, ly, lk, 4);
+            strC(nm, cx, ly, lk, 5);
         }
         auto val = [&](int k) { const auto s = panel.slot(k); return s.param >= 0 ? p.param(s.param)->get() : 0.0f; };
         if (envTop) {   /* ATK DEC SUS REL over the top row (AHD: ATK HOLD DEC REL - no sustain) */
@@ -1021,21 +1069,21 @@ struct Panel::Display : juce::Component
         const float density = physScale(g);
         /* (the pixels drawn into a picture only when they change: the display costs nothing while it rests) */
         uint64_t h = 1469598103934665603ull ^ (uint64_t)(density * 100.0f);
-        for (int y = 0; y < 64; ++y) for (int x = 0; x < 128; ++x) h = (h ^ px[y][x]) * 1099511628211ull;
+        for (int y = 0; y < PH; ++y) for (int x = 0; x < PW; ++x) h = (h ^ px[y][x]) * 1099511628211ull;
         if (h != litHash || lit.isNull()) {
             litHash = h;
             const int W = juce::jmax(1, (int)std::ceil(b.getWidth() * density)), Hh = juce::jmax(1, (int)std::ceil(b.getHeight() * density));
             lit = juce::Image(juce::Image::RGB, W, Hh, true);
             juce::Graphics ig(lit);
             ig.fillAll(juce::Colour(0xff05070b));
-            const float cw = (float)W / 128.0f, ch = (float)Hh / 64.0f;
+            const float cw = (float)W / (float)PW, ch = (float)Hh / (float)PH;
             /* the glow: each lit pixel a soft halo, then the pixel itself with a hairline gap */
             ig.setColour(OLED.withAlpha(0.10f));
-            for (int y = 0; y < 64; ++y)
-                for (int x = 0; x < 128; ++x)
+            for (int y = 0; y < PH; ++y)
+                for (int x = 0; x < PW; ++x)
                     if (px[y][x]) ig.fillRect(((float)x - 0.6f) * cw, ((float)y - 0.6f) * ch, cw * 2.2f, ch * 2.2f);
-            for (int y = 0; y < 64; ++y)
-                for (int x = 0; x < 128; ++x)
+            for (int y = 0; y < PH; ++y)
+                for (int x = 0; x < PW; ++x)
                     if (px[y][x]) {
                         ig.setColour(OLED.withAlpha((float)px[y][x] / 255.0f));
                         ig.fillRect((float)x * cw + 0.12f * cw, (float)y * ch + 0.12f * ch, cw * 0.86f, ch * 0.86f);
