@@ -157,6 +157,11 @@ void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
     if (uiScaleSet.load())
         x.setAttribute("uiScale", (double)uiScale.load());
         x.setAttribute("uiView", uiView.load());
+    {
+        juce::StringArray pn;
+        for (auto &n : presetName) pn.add(n);
+        x.setAttribute("presets", pn.joinIntoString("|"));
+    }
     auto *pe = x.createNewChildElement("PARAMS");
     const auto &defs = params();
     for (size_t i = 0; i < ps.size(); ++i)
@@ -192,6 +197,11 @@ void DgProcessor::setStateInformation(const void *data, int size)
     if (x->hasAttribute("uiScale")) {
         uiScale.store((float)x->getDoubleAttribute("uiScale", 1.0));
         uiScaleSet.store(true);
+    }
+    {
+        juce::StringArray pn;
+        pn.addTokens(x->getStringAttribute("presets"), "|", "");
+        for (int t = 0; t < NTR; ++t) presetName[t] = t < pn.size() ? pn[t] : juce::String();
     }
     const auto &defs = params();
     if (auto *pe = x->getChildByName("PARAMS"))

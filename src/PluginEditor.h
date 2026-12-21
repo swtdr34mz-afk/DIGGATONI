@@ -22,8 +22,10 @@ public:
     void mouseDown(const juce::MouseEvent &) override;
     std::function<void(float)> onSize;
     std::function<void()> onView;
+    std::function<void(int)> onPreset;         /* 0 back, 1 the list, 2 next, 3 SAVE */
     int view = 0;                              /* 0 PANEL, 1 SOUND, 2 SEQ */
-    juce::Rectangle<float> box(int b) const;   /* 0 A-, 1 A+, 2 SOUND / PANEL, 3 SEQ / PANEL */
+    juce::String preset;                       /* "T01  SIGNATURE PAD" */
+    juce::Rectangle<float> box(int b) const;   /* 0 A-, 1 A+, 2 SOUND / PANEL, 3 SEQ / PANEL, 4 <, 5 the name, 6 >, 7 SAVE */
 };
 } // namespace dgui
 
@@ -47,4 +49,13 @@ private:
     std::unique_ptr<szoom::Driver> zoom;
     swtd::KofiButton kofi;
     bool sized = false;
+    int shownTrack = -1;
+    void presetAction(int a);
+    void presetStep(int dir);
+    void presetLabel();
+    struct Ticker : juce::Timer {
+        std::function<void()> f;
+        void timerCallback() override { f(); }
+    } ticker;
+    std::unique_ptr<juce::Component> welcomeCard;
 };

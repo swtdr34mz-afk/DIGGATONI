@@ -55,7 +55,8 @@ public:
     std::atomic<float> bpmNow{120.0f};
     std::atomic<float> uiScale{1.0f};
     std::atomic<bool> uiScaleSet{false};
-    std::atomic<int> uiView{0};    /* the view the window last showed: 0 PANEL, 1 SOUND, 2 SEQ */
+    std::atomic<int> uiView{0};
+    juce::String presetName[td::NTR];   /* (the GUI's: each track's sound's name) */    /* the view the window last showed: 0 PANEL, 1 SOUND, 2 SEQ */
 
 private:
     std::unique_ptr<td::Engine> eng = std::make_unique<td::Engine>();

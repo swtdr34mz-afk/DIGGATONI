@@ -3,11 +3,17 @@
 #include "PluginEditor.h"
 #include "WindowSize.h"
 #include "../common/SwtdHelp.h"
+#include "../common/SwtdWelcome.h"
+#include "Presets.h"
 
 namespace dgui
 {
 juce::Rectangle<float> Bar::box(int b) const
 {
+    if (b == 4) return {168.0f, 7.0f, 34.0f, (float)H - 14.0f};    /* the sound: back, its name (the list), next, SAVE */
+    if (b == 5) return {206.0f, 7.0f, 306.0f, (float)H - 14.0f};
+    if (b == 6) return {516.0f, 7.0f, 34.0f, (float)H - 14.0f};
+    if (b == 7) return {554.0f, 7.0f, 78.0f, (float)H - 14.0f};
     if (b >= 2) return {650.0f + (float)(b - 2) * 104.0f, 7.0f, 96.0f, (float)H - 14.0f};   /* the views */
     return {(float)Panel::W - (b == 0 ? 112.0f : 58.0f), 7.0f, 46.0f, (float)H - 14.0f};
 }
@@ -21,10 +27,29 @@ void Bar::paint(juce::Graphics &g)
     g.setColour(juce::Colour(0xff3fdacf));
     g.setFont(font(19.0f, true));
     g.drawText("DIGGATONI", juce::Rectangle<float>(18.0f, 0.0f, 300.0f, (float)H), juce::Justification::centredLeft);
-    g.setColour(juce::Colour(0xff9a8e80));
-    g.setFont(font(13.0f, false));
-    g.drawFittedText(view == 1 ? "right-click a step: lock it  /  click a title: another machine" : view == 2 ? "click: trig  /  drag: velocity  /  right-click: more" : "right-click a trig key: lock it  /  MIDI channel n = track n",
-                     juce::Rectangle<float>(160.0f, 0.0f, 470.0f, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+    for (int b = 4; b < 8; ++b) {   /* the sound's strip */
+        auto r = box(b);
+        g.setGradientFill(juce::ColourGradient(b == 5 ? juce::Colour(0xff0d1416) : juce::Colour(0xff3a3530), r.getX(), r.getY(),
+                                               b == 5 ? juce::Colour(0xff081012) : juce::Colour(0xff26221e), r.getX(), r.getBottom(), false));
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(juce::Colour(0xff0c0b0a));
+        g.drawRoundedRectangle(r, 5.0f, 1.2f);
+        if (b == 5) {
+            g.setColour(juce::Colour(0xff3fdacf).withAlpha(0.35f));
+            g.drawRoundedRectangle(r.reduced(1.0f), 5.0f, 1.0f);
+            g.setColour(juce::Colour(0xffaef4ff));
+            g.setFont(font(15.0f, true));
+            g.drawFittedText(preset, r.reduced(10.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+            g.setColour(juce::Colour(0xff6fa8a8));
+            juce::Path tri;   /* (it opens a list) */
+            tri.addTriangle(r.getRight() - 18.0f, r.getCentreY() - 3.0f, r.getRight() - 8.0f, r.getCentreY() - 3.0f, r.getRight() - 13.0f, r.getCentreY() + 3.0f);
+            g.fillPath(tri);
+        } else {
+            g.setColour(juce::Colour(0xffeae2d2));
+            g.setFont(font(b == 7 ? 15.0f : 17.0f, true));
+            g.drawText(b == 4 ? "<" : b == 6 ? ">" : "SAVE", r, juce::Justification::centred);
+        }
+    }
     g.setColour(juce::Colour(0xffd8cfc2));
     g.setFont(font(15.0f, true));
     g.drawText("SIZE", juce::Rectangle<float>((float)Panel::W - 190.0f, 0, 66, (float)H), juce::Justification::centredRight);
@@ -52,6 +77,9 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     for (int b = 0; b < 2; ++b)
         if (box(b).contains(p) && onSize)
             onSize(b == 0 ? -0.1f : 0.1f);
+    for (int b = 4; b < 8; ++b)
+        if (box(b).contains(p) && onPreset)
+            onPreset(b - 4);
     for (int b = 2; b < 4; ++b)
         if (box(b).contains(p)) {
             const int want = b - 1;
@@ -87,6 +115,19 @@ DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p),
     }
     if (proc.uiView.load() != 0) { bar.view = juce::jlimit(0, 2, proc.uiView.load()); bar.onView(); }
     addAndMakeVisible(kofi);
+    bar.onPreset = [this](int a) { presetAction(a); };
+    ticker.f = [this] { presetLabel(); };
+    ticker.startTimerHz(10);
+    presetLabel();
+    /* the first start: the welcome card (an instrument to learn: INIT, three SIGNATURE sounds, show yours on Discord) */
+    welcome::firstRun("DIGGATONI", dgp::folder().getChildFile(".here").existsAsFile());
+    dgp::folder().getChildFile(".here").replaceWithText("1");
+    if (welcome::pending("DIGGATONI") && std::getenv("DG_NOWELCOME") == nullptr) {
+        auto *c = new welcome::Card({"DIGGATONI", "DIGGATONI", {"SIGNATURE POLY", "SIGNATURE PAD", "SIGNATURE BASS"}, juce::Colour(0xff3fdacf)});
+        c->onClose = [this] { welcome::seen("DIGGATONI"); juce::MessageManager::callAsync([sp = juce::Component::SafePointer<DgEditor>(this)] { if (sp) sp->welcomeCard.reset(); }); };
+        welcomeCard.reset(c);
+        addAndMakeVisible(c);
+    }
     zoom = std::make_unique<szoom::Driver>(holder, panel, (float)dgui::Panel::W, (float)dgui::Panel::H, juce::Colour(0xffff6a2c),
                                            juce::Colour(0xff0b0a0a), &panel.sharp);
     zoom->setSections(panel.zoomSections());
@@ -129,6 +170,8 @@ void DgEditor::resized()
         v->setBounds(0, 0, dgui::Panel::W, dgui::Panel::H);
         v->setTransform(panel.getTransform());
     }
+    if (welcomeCard)
+        welcomeCard->setBounds(getLocalBounds());
     /* Ko-fi: on the bar, between the hint and SIZE, as tall as the A- / A+ keys */
     kofi.setBounds(juce::Rectangle<float>(((float)dgui::Panel::W - 190.0f + 858.0f) * 0.5f * s - 15.0f * s, 8.0f * s, 30.0f * s, 30.0f * s).toNearestInt());   /* (mid-way between the hint and SIZE) */
     if (!sized)
@@ -136,4 +179,115 @@ void DgEditor::resized()
     proc.uiScale.store(s);
     proc.uiScaleSet.store(true);
     winsize::remember((double)s);
+}
+
+/* ------------------------------------------------------------------------------------------- the sound's strip --- */
+void DgEditor::presetLabel()
+{
+    const int t = juce::jlimit(0, td::NTR - 1, proc.selTrack.load());
+    const auto n = proc.presetName[t].isEmpty() ? juce::String("(UNSAVED)") : proc.presetName[t];
+    const auto s = "T" + juce::String(t + 1).paddedLeft('0', 2) + "  " + n.toUpperCase();
+    if (s != bar.preset) {
+        bar.preset = s;
+        bar.repaint();
+    }
+}
+
+void DgEditor::presetStep(int dir)
+{
+    const int t = juce::jlimit(0, td::NTR - 1, proc.selTrack.load());
+    const auto &fac = dgp::factory();
+    const auto mine = dgp::own();
+    const int total = (int)fac.size() + (int)mine.size();
+    int at = -1;
+    for (int i = 0; i < (int)fac.size(); ++i)
+        if (proc.presetName[t] == fac[(size_t)i].name) at = i;
+    for (int i = 0; i < (int)mine.size(); ++i)
+        if (proc.presetName[t] == mine[(size_t)i].file.getFileNameWithoutExtension()) at = (int)fac.size() + i;
+    const int to = ((at < 0 ? (dir > 0 ? -1 : 0) : at) + dir + total) % total;
+    if (to < (int)fac.size()) {
+        dgp::applyFactory(proc, t, fac[(size_t)to]);
+        proc.presetName[t] = fac[(size_t)to].name;
+    } else if (auto x = juce::XmlDocument::parse(mine[(size_t)(to - (int)fac.size())].file); x && dgp::applyXml(proc, t, *x)) {
+        proc.presetName[t] = mine[(size_t)(to - (int)fac.size())].file.getFileNameWithoutExtension();
+    }
+    panel.repaint();
+}
+
+void DgEditor::presetAction(int a)
+{
+    const int t = juce::jlimit(0, td::NTR - 1, proc.selTrack.load());
+    if (a == 0 || a == 2) {
+        presetStep(a == 0 ? -1 : 1);
+        return;
+    }
+    auto sp = juce::Component::SafePointer<DgEditor>(this);
+    if (a == 3) {   /* SAVE: a name, into the preset folder (a sub-folder by "Bass/Name") */
+        auto *w = new juce::AlertWindow("SAVE SOUND", "Track " + juce::String(t + 1) + ": a name (a folder first makes a category: Bass/Deep Sub)", juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor("name", proc.presetName[t].startsWith("SIGNATURE") || proc.presetName[t] == "INIT PATCH" ? juce::String() : proc.presetName[t]);
+        w->addButton("SAVE", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        w->addButton("CANCEL", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        w->enterModalState(true, juce::ModalCallbackFunction::create([sp, w, t](int r) {
+            if (!sp || r != 1) return;
+            auto name = w->getTextEditorContents("name").trim().replaceCharacters("\\:*?\"<>|", "_________");
+            if (name.isEmpty()) return;
+            auto f = dgp::folder().getChildFile(name + ".dgsnd");
+            f.getParentDirectory().createDirectory();
+            if (auto x = dgp::toXml(sp->proc, t, f.getFileNameWithoutExtension()); x && x->writeTo(f))
+                sp->proc.presetName[t] = f.getFileNameWithoutExtension();
+        }), true);
+        return;
+    }
+    /* the list: INIT, the SIGNATURE sounds, the player's own (by folder), then the folder itself */
+    juce::PopupMenu m;
+    const auto &fac = dgp::factory();
+    m.addSectionHeader("TRACK " + juce::String(t + 1));
+    for (int i = 0; i < (int)fac.size(); ++i) {
+        if (i == 1) m.addSectionHeader("SIGNATURE");
+        m.addItem(1 + i, fac[(size_t)i].name, true, proc.presetName[t] == fac[(size_t)i].name);
+    }
+    const auto mine = dgp::own();
+    if (!mine.empty()) {
+        m.addSectionHeader("YOUR SOUNDS");
+        std::vector<juce::String> cats;
+        int cur = -1;
+        for (size_t i = 0; i < mine.size(); ++i) {
+            cats.push_back(mine[i].category);
+            if (mine[i].file.getFileNameWithoutExtension() == proc.presetName[t]) cur = (int)i;
+        }
+        swtd::presets::addGrouped(m, cats, cur, [&](juce::PopupMenu &menu, int i) {
+            menu.addItem(100 + i, mine[(size_t)i].file.getFileNameWithoutExtension(), true, i == cur);
+        });
+    }
+    m.addSeparator();
+    m.addItem(90, "Import a sound...");
+    m.addItem(91, "Open the preset folder");
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bar).withTargetScreenArea(
+                        bar.localAreaToGlobal(bar.box(5).toNearestInt())),
+                    [sp, t, mine](int r) {
+                        if (!sp || r == 0) return;
+                        auto &p = sp->proc;
+                        const auto &fac = dgp::factory();
+                        if (r >= 1 && r <= (int)fac.size()) {
+                            dgp::applyFactory(p, t, fac[(size_t)r - 1]);
+                            p.presetName[t] = fac[(size_t)r - 1].name;
+                        } else if (r >= 100 && r - 100 < (int)mine.size()) {
+                            const auto &f = mine[(size_t)r - 100].file;
+                            if (auto x = juce::XmlDocument::parse(f); x && dgp::applyXml(p, t, *x))
+                                p.presetName[t] = f.getFileNameWithoutExtension();
+                        } else if (r == 91) {
+                            dgp::folder().startAsProcess();
+                        } else if (r == 90) {
+                            auto ch = std::make_shared<juce::FileChooser>("Import a DIGGATONI sound", juce::File(), "*.dgsnd");
+                            ch->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [sp, t, ch](const juce::FileChooser &fc) {
+                                const auto f = fc.getResult();
+                                if (!sp || !f.existsAsFile()) return;
+                                auto to = dgp::folder().getChildFile(f.getFileName());
+                                f.copyFileTo(to);
+                                if (auto x = juce::XmlDocument::parse(to); x && dgp::applyXml(sp->proc, t, *x))
+                                    sp->proc.presetName[t] = to.getFileNameWithoutExtension();
+                            });
+                        }
+                        sp->panel.repaint();
+                    });
 }
