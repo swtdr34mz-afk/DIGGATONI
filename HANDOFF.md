@@ -122,3 +122,9 @@ Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE 
 - Dead-knob scan (/tmp/deadknobs.cpp: every SYN/FLTR/AMP/FX knob moved, every machine): only context-dependent ones (noise knobs at NOISE LEV 0, osc 2 at LEV 2 0, B knobs at B MOD 0, routings with their effect off).
 - RIFT against Kenny's repo (071ec70): page layouts = machines.PAGES (names shortened to 4-5 letters), defaults = machines.DEFAULTS (FASCIA's init fixed to the vibraphone), menu order = RIFT's MACHINE SEL (FASCIA ORGAN SILT LIGATURE CONTOUR SPALL STRATA, JUNCTION in its own section). DIGIDRUM is gone in RIFT (JUNCTION took its slot), PLATEAU/CONTACT pulled, CHORUS (FX) and the sample machines not here.
 - Sounds: loading one keeps its SYN knobs (keepSyn: the machine-change reset no longer overwrites them).
+
+## 21.12.2026 evening: init sounds against Tom's DN2 WAVs (uploads FM_TONE.wav, SW.wav, TRANS.wav)
+- FM TONE init on the DN2 = bare sine (LEV A/B 0); algorithms rewritten from manual B.3 drawings; level x0.56.
+- SWARMER init: MAIN saw, level x0.30; harmonic shape within ~2 dB of the DN2.
+- Amp DEC/REL: tau = 14.5 ms * 165.5^((x-0.189)/0.811) (REL 24 = -60 dB in ~100 ms as recorded).
+- Open: FM DRUM transients (TRANS.wav: ~31 hit types, ours has 4 synthetic); WAVETONE and FM DRUM init vs recordings.
