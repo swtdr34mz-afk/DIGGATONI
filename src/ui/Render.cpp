@@ -889,7 +889,8 @@ juce::Image renderRectButton(float w, float h, uint32_t seed, float sc, juce::Co
                     if (dark) {
                         vr = 0.12f, vg = 0.125f, vb = 0.145f;
                     } else {
-                        vr = 0.67f + tone, vg = 0.70f + tone, vb = 0.73f + tone;
+                        /* the light cap takes its colour from lit (DIGGATONI: FUNC in the glow's orange rubber) */
+                        vr = lit.getFloatRed() * 0.78f + tone, vg = lit.getFloatGreen() * 0.78f + tone, vb = lit.getFloatBlue() * 0.78f + tone;
                     }
                     float k = 0.72f + 0.3f * diff;
                     float rr = vr * k + spec + lamp + grain, gg = vg * k + spec + lamp + grain, bb = vb * k + spec + lamp + grain;

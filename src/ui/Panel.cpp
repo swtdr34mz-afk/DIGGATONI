@@ -347,7 +347,7 @@ struct Panel::Key : juce::Component
                 g.setColour(colour.withAlpha(0.25f * on));
                 for (float o : {-1.2f, 1.2f}) g.drawText(legend, box.translated(o, 0.0f), juce::Justification::centred, false);
                 g.setColour(colour.interpolatedWith(juce::Colours::white, 0.5f).withAlpha(0.6f + 0.4f * on));
-            } else g.setColour(grey ? juce::Colour(0xff4a4c52) : juce::Colour(0xff9aa3ad).withAlpha(0.9f));
+            } else g.setColour(grey ? juce::Colour(0xff3a1a10) : juce::Colour(0xff9aa3ad).withAlpha(0.9f));
             g.drawText(legend, box, juce::Justification::centred, false);
             return;
         }
