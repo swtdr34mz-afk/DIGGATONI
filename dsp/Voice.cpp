@@ -144,8 +144,8 @@ const float SYN_DEF[NMACH][32] = {
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0},
-    /* FASCIA: RIFT's init */
-    {0.0f / 127.0f, 1.0f / 127.0f, 90.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 30.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 121.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 50.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 28.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f},
+    /* FASCIA: RIFT's init (its machines.DEFAULTS since RIFT v0.4: the vibraphone - STRIKE into a VIBE bar over a TUBE) */
+    {0.0f / 127.0f, 1.0f / 127.0f, 42.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 20.0f / 127.0f, 49.0f / 127.0f, 96.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 96.0f / 127.0f, 28.0f / 127.0f, 70.0f / 127.0f, 34.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f},
     /* SILT: RIFT's init (page 4: each option's middle knob) */
     {42.0f / 127.0f, 66.0f / 127.0f, 53.0f / 127.0f, 70.0f / 127.0f, 43.0f / 127.0f, 55.0f / 127.0f, 28.0f / 127.0f, 74.0f / 127.0f, 60.0f / 127.0f, 64.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 10.0f / 127.0f, 40.0f / 127.0f, 10.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 20.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 40.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 15.0f / 127.0f, 6.0f / 127.0f, 15.0f / 127.0f, 15.0f / 127.0f, 12.0f / 127.0f, 47.0f / 127.0f, 15.0f / 127.0f, 64.0f / 127.0f},
     /* LIGATURE: RIFT's init (the INIT patch as made) */
@@ -702,7 +702,7 @@ void Voice::riftBlock()
     fasPos -= (double)B;
 }
 
-float Voice::fascia() { return rift() * 4.1f; }   /* (by loudness 6.4: held back 4 dB so its loudest stay under 0 dB) */
+float Voice::fascia() { return rift() * 1.47f; }   /* (set level by loudness with its RIFT init, the vibraphone) */
 
 float Voice::rift()
 {

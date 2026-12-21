@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include <algorithm>
 #include "Params.h"
+#include "rift/Junction.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -36,6 +37,13 @@ const char *synName(int machine, int knob)
     if (machine < 0 || machine >= NMACH || knob < 0 || knob >= 32)
         return "";
     return SYN_KNOB[machine][knob];
+}
+
+const char *synNameFor(int machine, int knob, float typeKnob)
+{
+    if (machine == M_JUNCTION && knob >= 0 && knob < 32)   /* JUNCTION: each TYPE names its knobs (as on RIFT) */
+        return rift::junction::ctlName(rift::junction::typeOf((int)std::lround(typeKnob * 127.0f)), knob);
+    return synName(machine, knob);
 }
 
 const std::vector<ParamDef> &params()
@@ -191,8 +199,13 @@ std::string paramText(int p, float v, int machine)
         if (i == 0)
             return "---";
         const int tp = i - 1;
-        if (tp < TP_V0)
-            return synName(machine, tp);
+        if (tp < TP_V0) {
+            const char *nm = synName(machine, tp);
+            if (*nm) return nm;
+            static thread_local char sn[12];
+            std::snprintf(sn, sizeof sn, "SYN%d%c", tp / 8 + 1, (char)('A' + tp % 8));
+            return sn;
+        }
         for (const auto &q : ps)
             if (q.track == d.track && q.tp == tp)
                 return q.label;

@@ -122,6 +122,11 @@ DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p),
         return f;
     });
     bar.onPreset = [this](int a) { presetAction(a); };
+    panel.onSound = [this](int a) {   /* the panel's PRESET key: the list; FUNC + it or YES: SAVE; FUNC + NO: RELOAD */
+        if (a == 0) presetAction(1);
+        else if (a == 1) presetAction(3);
+        else presetReload();
+    };
     ticker.f = [this] { presetLabel(); };
     ticker.startTimerHz(10);
     presetLabel();
@@ -201,6 +206,25 @@ void DgEditor::presetLabel()
         bar.preset = s;
         bar.repaint();
     }
+}
+
+void DgEditor::presetReload()
+{
+    const int t = juce::jlimit(0, td::NTR - 1, proc.selTrack.load());
+    const auto name = proc.presetName[t];
+    for (const auto &f : dgp::factory())
+        if (name == f.name) {
+            dgp::applyFactory(proc, t, f);
+            panel.message("RELOAD", name.toUpperCase());
+            return;
+        }
+    for (const auto &e : dgp::own())
+        if (e.file.getFileNameWithoutExtension() == name)
+            if (auto x = juce::XmlDocument::parse(e.file); x && dgp::applyXml(proc, t, *x)) {
+                panel.message("RELOAD", name.toUpperCase());
+                return;
+            }
+    panel.message("RELOAD", "NO SAVED SOUND");
 }
 
 void DgEditor::presetStep(int dir)

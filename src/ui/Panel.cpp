@@ -279,9 +279,8 @@ struct Panel::Knob : juce::Component
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
-        if (att) att->beginGesture();
+        if (param != nullptr) swtd::gestureTouch(this, param);   /* (one automation move per turn of the wheel, not one per event) */
         set(value + w.deltaY * 0.2f);
-        if (att) att->endGesture();
     }
 };
 
@@ -877,7 +876,16 @@ void Panel::build()
         auto *kb = key(L::KEYB, KW, KH, "", 12);
         kb->tip = "KEYBOARD";
         kb->lit = [this] { return mode == M_KEYB ? 1.0f : 0.0f; };
-        kb->onDown = [this](const juce::ModifierKeys &) { mode = mode == M_KEYB ? M_GRID : M_KEYB; heldStep = -1; };
+        kb->onDown = [this](const juce::ModifierKeys &m) {
+            if (func(m)) {   /* FUNC + KEYBOARD: KB SETUP - the keyboard's octave */
+                funcLatch = false;
+                octave = octave >= 3 ? -3 : octave + 1;
+                message("KB SETUP", "OCTAVE " + juce::String(octave >= 0 ? "+" : "") + juce::String(octave));
+                return;
+            }
+            mode = mode == M_KEYB ? M_GRID : M_KEYB;
+            heldStep = -1;
+        };
         auto *k = key(L::TRK, 101.0f, KH, "TRK");
         k->lit = [this] { return mode == M_TRK ? 1.0f : (mode == M_MUTE ? 0.5f : 0.0f); };
         k->onDown = [this](const juce::ModifierKeys &m) {
@@ -889,41 +897,63 @@ void Panel::build()
         /* PTN: the trig keys pick the next pattern (at the end of the one playing); more than one picked: a chain */
         auto *pt = key(L::PTN, 101.0f, KH, "PTN");
         pt->lit = [this] { return mode == M_PTN ? 1.0f : (proc.engine().chainLen.load() > 1 ? 0.4f : 0.0f); };
-        pt->onDown = [this](const juce::ModifierKeys &) {
+        pt->onDown = [this](const juce::ModifierKeys &m) {
+            if (func(m)) {   /* FUNC + PTN: BANK (DIGGATONI has one bank of 16) */
+                funcLatch = false;
+                message("BANK A", "16 PATTERNS: A01-A16");
+                return;
+            }
             mode = mode == M_PTN ? M_GRID : M_PTN;
-            ptnPicks = 0, heldStep = -1, funcLatch = false;
+            ptnPicks = 0, heldStep = -1;
         };
-        /* SONG: the trig keys add rows (the same pattern again: one more repeat), NO takes the last row away,
-           YES or FUNC + SONG plays the song or stops it */
+        /* SONG: the song on or off; FUNC + SONG: SONG EDIT - the trig keys add rows (the same pattern again: one more
+           repeat), NO takes the last row away, YES plays it */
         auto *so = key(L::SONG, 101.0f, KH, "SONG");
         so->lit = [this] { return proc.engine().songMode.load() ? 1.0f : (mode == M_SONG ? 0.5f : 0.0f); };
         so->onDown = [this](const juce::ModifierKeys &m) {
             auto &e = proc.engine();
             if (func(m)) {
                 funcLatch = false;
-                e.songMode.store(!e.songMode.load() && e.songLen.load() > 0);
-                message("SONG MODE", e.songMode.load() ? "ON" : "OFF");
+                mode = mode == M_SONG ? M_GRID : M_SONG;
+                heldStep = -1;
+                if (mode == M_SONG) message("SONG EDIT", "TRIG: ADD  NO: UNDO");
                 return;
             }
-            mode = mode == M_SONG ? M_GRID : M_SONG;
-            heldStep = -1;
-            if (mode == M_SONG) message("SONG EDIT", "TRIG: ADD  NO: UNDO");
+            if (e.songLen.load() == 0) {
+                message("SONG", "EMPTY: FUNC + SONG");
+                return;
+            }
+            e.songMode.store(!e.songMode.load());
+            message("SONG MODE", e.songMode.load() ? "ON" : "OFF");
         };
     }
     /* the menu keys under the screen: PERFORM, SETTINGS, VOICE SETUP, TEMPO */
     {
         auto *pf = key({L::ICON_X[0], L::ICON_Y}, KW, KH, "", 17);
         pf->tip = "PERFORM";
-        pf->onDown = [this](const juce::ModifierKeys &) { message("PRESET / KIT", "NEXT UPDATE"); };
+        pf->onDown = [this](const juce::ModifierKeys &m) {   /* the track's sound: the list (FUNC: save it) */
+            const bool f = func(m);
+            funcLatch = false;
+            if (onSound) onSound(f ? 1 : 0);
+        };
         auto *st = key({L::ICON_X[1], L::ICON_Y}, KW, KH, "", 7);
         st->tip = "SETTINGS";
-        st->onDown = [this](const juce::ModifierKeys &) { message("DIGGATONI", "MIDI CH N = TRACK N"); };
+        st->onDown = [this](const juce::ModifierKeys &m) {
+            if (func(m)) {   /* FUNC: SAVE PROJ - the DAW keeps it */
+                funcLatch = false;
+                message("SAVE PROJECT", "SAVED WITH THE DAW");
+                return;
+            }
+            message("DIGGATONI", "MIDI CH N = TRACK N");
+        };
         auto *vo = key({L::ICON_X[2], L::ICON_Y}, KW, KH, "VOICE");
-        vo->onDown = [this](const juce::ModifierKeys &) {
+        vo->onDown = [this](const juce::ModifierKeys &m) {
+            funcLatch = false;
+            (void)m;   /* (FUNC: UNISON - the same: one voice or many) */
             auto *p = proc.param(pidx(sel(), TP_POLY));
             swtd::gestureTouch(this, p);
             p->setValueNotifyingHost(p->get() > 0.5f ? 0.0f : 1.0f);
-            message("VOICES T" + juce::String(sel() + 1), p->get() > 0.5f ? "POLY (16)" : "MONO");
+            message("VOICES T" + juce::String(sel() + 1), p->get() > 0.5f ? (choiceIndex(proc.param(gidx(G_OS))->get(), 2) ? "POLY (32)" : "POLY (16)") : "MONO");
         };
         auto *te = key({L::ICON_X[3], L::ICON_Y}, KW, KH, "", 6);
         te->tip = "TEMPO";
@@ -967,8 +997,13 @@ void Panel::build()
     /* YES, NO, the arrows, PAGE */
     {
         auto *yes = key(L::YES, KW, KH, "YES");
-        yes->onDown = [this](const juce::ModifierKeys &) {
+        yes->onDown = [this](const juce::ModifierKeys &m) {
             auto &e = proc.engine();
+            if (func(m)) {   /* FUNC + YES: SAVE the track's sound */
+                funcLatch = false;
+                if (onSound) onSound(1);
+                return;
+            }
             if (mode == M_SONG) {
                 e.songMode.store(!e.songMode.load() && e.songLen.load() > 0);
                 message("SONG MODE", e.songMode.load() ? "ON" : "OFF");
@@ -977,8 +1012,13 @@ void Panel::build()
             proc.audition(sel(), (int)std::lround(proc.param(pidx(sel(), TP_T_NOTE))->get() * 127.0f) + octave * 12);
         };
         auto *no = key(L::NO, KW, KH, "NO");
-        no->onDown = [this](const juce::ModifierKeys &) {
+        no->onDown = [this](const juce::ModifierKeys &m) {
             auto &e = proc.engine();
+            if (func(m)) {   /* FUNC + NO: RELOAD - the track's sound as it was loaded */
+                funcLatch = false;
+                if (onSound) onSound(2);
+                return;
+            }
             if (mode == M_SONG && e.songLen.load() > 0) {
                 e.songLen.store(e.songLen.load() - 1);
                 if (e.songLen.load() == 0) e.songMode.store(false);
@@ -993,7 +1033,7 @@ void Panel::build()
         const char *const AR[4] = {"^", "v", "<", ">"};
         for (int i = 0; i < 4; ++i) {
             auto *a = key(ap[i], KW, KH, AR[i], 8 + i);
-            a->onDown = [this, i](const juce::ModifierKeys &) { arrow(i); };
+            a->onDown = [this, i](const juce::ModifierKeys &m) { arrow(i, m); };
         }
         auto *pg = key(L::PAGE_KEY, 101.0f, KH, "PAGE");
         pg->lit = [this] { return proc.engine().fill.load() ? 1.0f : 0.0f; };
@@ -1035,6 +1075,57 @@ void Panel::build()
         steps.push_back(add<StepKey>(*this, i, sd++));
 }
 
+void Panel::chooseMachine(bool filter)
+{
+    const int t = sel();
+    const int n = filter ? NFMACH : NMACH, tp = filter ? TP_FMACH : TP_MACH;
+    const int cur = choiceIndex(proc.param(pidx(t, tp))->get(), n);
+    const bool rift = choiceIndex(proc.param(gidx(G_OS))->get(), 2) == 1;
+    juce::PopupMenu m;
+    m.addSectionHeader("T" + juce::String(t + 1) + (filter ? " FILTER" : " MACHINE"));
+    /* in RIFT's own MACHINE SEL order: the stock four, FASCIA ORGAN SILT LIGATURE CONTOUR SPALL STRATA, then JUNCTION */
+    static const int ORDER[NMACH] = {M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_ORGAN, M_SILT, M_LIGATURE,
+                                     M_CONTOUR, M_SPALL, M_STRATA, M_JUNCTION};
+    for (int j = 0; j < n; ++j) {
+        const int i = filter ? j : ORDER[j];
+        if (!filter && riftMachine(i) && !rift && i != cur) continue;   /* RIFT's machines only on the RIFT OS */
+        if (!filter && i == M_FASCIA) m.addSectionHeader("RIFT - by de_patterning");
+        if (!filter && i == M_JUNCTION) m.addSectionHeader("RIFT DRUMS");
+        m.addItem(i + 1, filter ? FMACH_NAME[i] : MACH_NAME[i], true, i == cur);
+    }
+    juce::Component::SafePointer<Panel> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self, t, n, tp](int r) {
+        if (self == nullptr || r <= 0) return;
+        auto *p = self->proc.param(pidx(t, tp));
+        swtd::gestureTouch(self.getComponent(), p);
+        p->setValueNotifyingHost(choiceValue(r - 1, n));
+    });
+}
+
+void Panel::sequencerSetup()
+{
+    auto &e = proc.engine();
+    const int t = sel();
+    auto &ts = e.pat[e.patIndex.load()].t[t];
+    juce::PopupMenu m, len, spd;
+    for (int l : {4, 8, 12, 16, 24, 32, 48, 64})
+        len.addItem(100 + l, juce::String(l) + " STEPS", true, ts.length == l);
+    static const char *const SP[7] = {"1/8X", "1/4X", "1/2X", "3/4X", "1X", "3/2X", "2X"};
+    for (int i = 0; i < 7; ++i)
+        spd.addItem(200 + i, SP[i], true, ts.speed == i);
+    m.addSectionHeader("T" + juce::String(t + 1) + " SEQUENCER");
+    m.addSubMenu("LENGTH", len);
+    m.addSubMenu("SPEED", spd);
+    juce::Component::SafePointer<Panel> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self, t](int r) {
+        if (self == nullptr || r <= 0) return;
+        auto &e2 = self->proc.engine();
+        auto &ts2 = e2.pat[e2.patIndex.load()].t[t];
+        if (r >= 200) ts2.speed = (uint8_t)(r - 200);
+        else ts2.length = (uint8_t)(r - 100);
+    });
+}
+
 juce::String Panel::pageName() const
 {
     static const char *const N[NPAGE] = {"TRIG", "SYN1", "SYN2", "SYN3", "SYN4", "FLTR1", "FLTR2", "AMP", "FX", "LFO1", "LFO2", "LFO3", "DELAY", "REVERB", "CHORUS", "COMP", "ARP", "ARP OFS 1-8", "ARP OFS 9-16"};
@@ -1047,10 +1138,27 @@ void Panel::pageKey(int i, const juce::ModifierKeys &m)
     funcLatch = false;
     heldStep = heldStep;   /* (a held step stays held: its locks on every page) */
     switch (i) {
-    case 0: page = P_TRIG; break;
-    case 1: page = page >= P_SYN1 && page < P_SYN4 ? (Page)(page + 1) : P_SYN1; break;
-    case 2: page = page == P_FLTR1 ? P_FLTR2 : P_FLTR1; break;
-    case 3: page = P_AMP; break;
+    case 0:
+        if (f) {   /* FUNC + TRIG: QUANTIZE (live recording on the step, or with its micro timing) */
+            auto &e = proc.engine();
+            e.recQuantize.store(!e.recQuantize.load());
+            message("LIVE REC QUANTIZE", e.recQuantize.load() ? "ON" : "OFF");
+            return;
+        }
+        page = P_TRIG;
+        break;
+    case 1:
+        if (f) { chooseMachine(false); return; }   /* FUNC + SYN: MACHINE */
+        page = page >= P_SYN1 && page < P_SYN4 ? (Page)(page + 1) : P_SYN1;
+        break;
+    case 2:
+        if (f) { chooseMachine(true); return; }   /* FUNC + FLTR: SETUP - the filter machine */
+        page = page == P_FLTR1 ? P_FLTR2 : P_FLTR1;
+        break;
+    case 3:
+        if (f) { sequencerSetup(); return; }   /* FUNC + AMP: SEQUENCER - the track's length and speed */
+        page = P_AMP;
+        break;
     case 4: page = f ? (page == P_DLY ? P_REV : (page == P_REV ? P_CHR : P_DLY)) : P_FX; break;
     default: page = f ? P_CMP : (page >= P_MOD1 && page < P_MOD3 ? (Page)(page + 1) : P_MOD1); break;
     }
@@ -1084,7 +1192,7 @@ Panel::Slot Panel::slot(int k) const
     case P_SYN3:
     case P_SYN4: {
         const int idx = (page - P_SYN1) * 8 + k;
-        const char *nm = synName(m, idx);
+        const char *nm = synNameFor(m, idx, proc.param(pidx(t, TP_SYN0))->get());
         return *nm ? tr(TP_SYN0 + idx, nm) : Slot();
     }
     case P_FLTR1: {
@@ -1315,8 +1423,21 @@ void Panel::transport(int k, const juce::ModifierKeys &m)
     }
 }
 
-void Panel::arrow(int dir)
+void Panel::arrow(int dir, const juce::ModifierKeys &m)
 {
+    if (func(m)) {   /* FUNC + up / down: TRIG MODE (the trig keys as steps or as a keyboard); FUNC + left / right: MICRO TIMING */
+        funcLatch = false;
+        if (dir < 2) {
+            mode = dir == 0 ? M_KEYB : M_GRID;
+            heldStep = -1;
+            message("TRIG MODE", mode == M_KEYB ? "KEYBOARD" : "STEPS");
+            return;
+        }
+        if (heldStepPtr() == nullptr) {
+            message(juce::String::fromUTF8("\xc2\xb5TIME"), "HOLD A TRIG FIRST");
+            return;
+        }
+    }
     if (auto *st = heldStepPtr()) {   /* a held step: up / down its note, left / right its micro timing */
         if (dir < 2) {
             const int base = st->note == 255 ? (int)std::lround(proc.param(pidx(sel(), TP_T_NOTE))->get() * 127.0f) : st->note;

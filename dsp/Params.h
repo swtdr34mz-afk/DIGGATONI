@@ -70,6 +70,7 @@ inline int pidx(int track, int tp) { return track * NTP + tp; }
 inline int gidx(int g) { return NTR * NTP + g; }
 /* a SYN knob's name for a machine ("RATIO A" ...), "" none */
 const char *synName(int machine, int knob);
+const char *synNameFor(int machine, int knob, float typeKnob);   /* the name shown: JUNCTION's by its TYPE */
 /* the display's text (machine: the track's machine, for the SYN knobs) */
 std::string paramText(int p, float v, int machine = -1);
 inline float choiceValue(int i, int steps) { return steps > 1 ? (float)i / (float)(steps - 1) : 0.0f; }

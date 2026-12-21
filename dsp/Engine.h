@@ -107,7 +107,7 @@ public:
     std::atomic<int> songLen{0}, songPos{0};
     std::atomic<bool> songMode{false};
     /* LIVE RECORDING: notes and knob moves into the pattern while it plays */
-    std::atomic<bool> recArm{false};
+    std::atomic<bool> recArm{false}, recQuantize{false};
     void recLock(int track, int p, float v);
     double patQuarters(int p) const;   /* a pattern's length (its longest track) in quarter notes */
     std::atomic<bool> fill{false};

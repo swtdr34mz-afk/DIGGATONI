@@ -184,6 +184,8 @@ void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
         pp->setAttribute("chain", c.trim());
         pp->setAttribute("song", so.trim());
         pp->setAttribute("songMode", eng->songMode.load() ? 1 : 0);
+        pp->setAttribute("mutes", (int)eng->muteMask.load());
+        pp->setAttribute("track", selTrack.load());
     }
     copyXmlToBinary(x, dest);
 }
@@ -234,6 +236,8 @@ void DgProcessor::setStateInformation(const void *data, int size)
                                   (uint8_t)juce::jlimit(1, 99, t.fromFirstOccurrenceOf(":", false, false).getIntValue())};
         eng->songLen.store(n);
         eng->songMode.store(pp->getIntAttribute("songMode", 0) != 0);
+        eng->muteMask.store((uint32_t)pp->getIntAttribute("mutes", 0));
+        selTrack.store(juce::jlimit(0, NTR - 1, pp->getIntAttribute("track", 0)));
     }
 }
 

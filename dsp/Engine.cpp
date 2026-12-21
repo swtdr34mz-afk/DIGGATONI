@@ -689,7 +689,7 @@ void Engine::recNoteOn(int track, int note, float vel)
     const int len = std::max<int>(1, ts.length), i = (int)(((k % len) + len) % len);
     Step &st = ts.s[i];
     st.type = TRIG_NOTE, st.note = (uint8_t)std::clamp(note, 0, 127), st.vel = (uint8_t)std::clamp((int)std::lround(vel * 127.0f), 1, 127);
-    st.micro = (int8_t)micro;
+    st.micro = (int8_t)(recQuantize.load() ? 0 : micro);
     st.cond = C_NONE;
     recHeld[track][note & 127] = {i, ppqEnd};
     recK[track] = k, recI[track] = i;   /* (it already sounds: the sequencer does not play it again on this pass) */

@@ -56,6 +56,7 @@ private:
     int shownTrack = -1;
     void presetAction(int a);
     void presetStep(int dir);
+    void presetReload();
     void presetLabel();
     struct Ticker : juce::Timer {
         std::function<void()> f;

@@ -60,7 +60,10 @@ public:
     juce::String pageName() const;
     void pageKey(int i, const juce::ModifierKeys &m);
     void transport(int k, const juce::ModifierKeys &m);
-    void arrow(int dir);
+    void arrow(int dir, const juce::ModifierKeys &m = {});
+    void chooseMachine(bool filter);
+    void sequencerSetup();
+    std::function<void(int)> onSound;   /* the editor's: 0 the list, 1 SAVE, 2 reload */
     void message(const juce::String &a, const juce::String &b = {});
     bool func(const juce::ModifierKeys &m) const { return funcLatch || m.isShiftDown(); }
     bool arpOnSel() const;

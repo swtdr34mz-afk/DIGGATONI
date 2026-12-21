@@ -77,7 +77,7 @@ juce::Rectangle<float> Sound::knobR(int g, int k) const
 juce::String Sound::knobName(int g, int k) const
 {
     if (g < 4) {
-        const char *n = synName(machine(track()), g * 8 + k);
+        const char *n = synNameFor(machine(track()), g * 8 + k, proc.param(pidx(track(), TP_SYN0))->get());
         return n && *n ? juce::String(n) : juce::String();
     }
     return params()[(size_t)paramOf(g, k)].label;
@@ -312,9 +312,14 @@ void Sound::choose(bool filter)
     const bool rift = choiceIndex(proc.param(gidx(G_OS))->get(), 2) == 1;
     juce::PopupMenu m;
     m.addSectionHeader(trackName(t) + (filter ? " FILTER" : " MACHINE"));
-    for (int i = 0; i < n; ++i) {
+    /* in RIFT's own MACHINE SEL order: the stock four, FASCIA ORGAN SILT LIGATURE CONTOUR SPALL STRATA, then JUNCTION */
+    static const int ORDER[NMACH] = {M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_ORGAN, M_SILT, M_LIGATURE,
+                                     M_CONTOUR, M_SPALL, M_STRATA, M_JUNCTION};
+    for (int j = 0; j < n; ++j) {
+        const int i = filter ? j : ORDER[j];
         if (!filter && riftMachine(i) && !rift && i != cur) continue;   /* RIFT's machines only on the RIFT OS */
-        if (!filter && i == NMACH_STOCK) m.addSectionHeader("RIFT - by de_patterning");
+        if (!filter && i == M_FASCIA) m.addSectionHeader("RIFT - by de_patterning");
+        if (!filter && i == M_JUNCTION) m.addSectionHeader("RIFT DRUMS");
         m.addItem(i + 1, filter ? FMACH_NAME[i] : MACH_NAME[i], true, i == cur);
     }
     juce::Component::SafePointer<Sound> self(this);
