@@ -188,6 +188,60 @@ int main()
         check(n0 == 8, "sequencer: 4 trigs a bar, two bars: 8 notes", n0);
         check(n1 == 1, "sequencer: 1ST plays on the first loop only", n1);
     }
+    /* patterns: a change waits for the pattern's end; a chain plays in turn; the song plays its rows and repeats
+       (16 steps at 120 BPM: 2 s a pattern) */
+    {
+        Run r;
+        r.tr.playing = true, r.tr.bpm = 120.0;
+        for (int p = 0; p < 3; ++p)
+            r.e->pat[p].t[p].s[0].type = TRIG_NOTE;
+        r.run(0.5f);
+        r.e->queuePattern(1);
+        r.run(1.0f);
+        check(r.e->patIndex.load() == 0, "pattern change: waits for the end", r.e->patIndex.load());
+        r.run(0.6f);
+        check(r.e->patIndex.load() == 1, "pattern change: at the end", r.e->patIndex.load());
+        r.e->chain[0] = 1, r.e->chain[1] = 2, r.e->chainLen.store(2);
+        r.run(2.0f);
+        check(r.e->patIndex.load() == 2, "chain: the next pattern", r.e->patIndex.load());
+        r.run(2.0f);
+        check(r.e->patIndex.load() == 1, "chain: around again", r.e->patIndex.load());
+        r.e->chainLen.store(0);
+        /* the song: A02 twice, then A01, from its top when the transport starts */
+        r.tr.playing = false;
+        r.run(0.1f);
+        r.e->song[0] = {1, 2}, r.e->song[1] = {0, 1}, r.e->songLen.store(2), r.e->songMode.store(true);
+        r.tr.playing = true, r.tr.ppq = 0.0;
+        int seen[4];
+        for (int i = 0; i < 4; ++i) {
+            r.run(1.0f);
+            seen[i] = r.e->patIndex.load();
+            r.run(1.0f);
+        }
+        check(seen[0] == 1 && seen[1] == 1 && seen[2] == 0 && seen[3] == 1, "song: rows and repeats, then from the top",
+              seen[0] * 1000 + seen[1] * 100 + seen[2] * 10 + seen[3]);
+        r.e->songMode.store(false);
+    }
+    /* LIVE RECORDING: a note played in lands on its step with its note, velocity and length; a knob turned, a lock */
+    {
+        Run r;
+        r.tr.playing = true, r.tr.bpm = 120.0;
+        r.e->recArm.store(true);
+        r.run(0.51f);   /* step 4 (0.125 s a step), a hair late */
+        r.e->noteOn(5, 64, 100.0f / 127.0f);
+        r.run(0.25f);   /* two steps */
+        r.e->noteOff(5, 64);
+        r.e->recLock(5, TP_SYN0 + 3, 0.75f);
+        const Step &s = r.e->pat[0].t[5].s[4];
+        check(s.type == TRIG_NOTE && s.note == 64 && s.vel == 100 && s.micro > 0 && s.micro < 6, "live rec: the note on its step", s.micro);
+        const double steps = 0.125 * std::pow(2.0, s.len / 127.0 * 10.0);
+        check(std::fabs(steps - 2.0) < 0.3, "live rec: its length", steps);
+        check(r.e->pat[0].t[5].s[6].type == TRIG_LOCK && std::fabs(r.e->pat[0].t[5].s[6].lockOr(TP_SYN0 + 3, 0) - 0.75f) < 1e-4f,
+              "live rec: a knob turned, a trigless lock");
+        r.e->recArm.store(false);
+        r.e->noteOn(5, 70, 0.5f);
+        check(r.e->pat[0].t[5].s[8].type == TRIG_NONE, "live rec off: nothing written");
+    }
     /* the pattern's text form: everything comes back */
     {
         Pattern a, b;

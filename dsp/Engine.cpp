@@ -190,7 +190,7 @@ Engine::Engine()
     for (int t = 0; t < NTR; ++t) {
         stepNow[t].store(-1);
         level[t].store(0.0f);
-        lastK[t] = rtK[t] = startK[t] = -1;
+        lastK[t] = rtK[t] = startK[t] = -1, recK[t] = -1, recI[t] = -1;
         for (float &l : lockNow[t])
             l = NaN;
     }
@@ -273,7 +273,7 @@ void Engine::schedule(int n, const Transport &tr)
     }
     const Pattern &P = pat[patIndex.load()];
     const double bps = tr.bpm / 60.0 / sr;
-    const double p0 = tr.ppq, p1 = tr.ppq + bps * n;
+    const double p0 = tr.ppq - patStart, p1 = p0 + bps * n;   /* (from the pattern's start) */
     const float swing = 0.5f + gp(G_SWING) * 0.3f;
     for (int t = 0; t < NTR; ++t) {
         const TrackSeq &ts = P.t[t];
@@ -295,6 +295,8 @@ void Engine::schedule(int n, const Transport &tr)
             double tm = (double)k * stepLen + (double)s.micro / 24.0 * stepLen;
             if ((k & 1) && s.swing)
                 tm += (swing - 0.5) * 2.0 * stepLen;
+            if (tm >= segLimit)
+                continue;
             if (tm >= p0 && tm < p1)
                 evs.push_back({(int)((tm - p0) / bps), t, i, k, 1.0f, false});
             if (s.type == TRIG_NOTE && s.retrig) {
@@ -320,6 +322,8 @@ void Engine::fire(int track, int stepI, long k, float curve, bool retrig)
 {
     const Step &s = pat[patIndex.load()].t[track].s[stepI];
     if (muteMask.load() & (1u << track))
+        return;
+    if (k == recK[track] && stepI == recI[track])   /* (just played in by hand) */
         return;
     if (retrig) {
         if (!(rtOk[track] && rtK[track] == k))
@@ -474,10 +478,13 @@ void Engine::noteOn(int track, int note, float vel)
     if (track < 0 || track >= NTR)
         return;
     start(track, note, vel, -1.0f, nullptr);
+    recNoteOn(track, note, vel);
 }
 
 void Engine::noteOff(int track, int note)
 {
+    if (track >= 0 && track < NTR)
+        recNoteOff(track, note);
     for (auto &sl : voice)
         if (sl.v.active() && sl.track == track && sl.key == note && sl.gateLeft < 0.0f)
             sl.v.release();
@@ -556,8 +563,163 @@ void Engine::knobsFor(Slot &sl, float *k, float sec)
     }
 }
 
+/* ------------------------------------------------------------------------------- patterns, chains, the song --- */
+double Engine::patQuarters(int p) const
+{
+    double q = 0.0;
+    for (const auto &ts : pat[std::clamp(p, 0, NPAT - 1)].t)
+        q = std::max(q, std::max<int>(1, ts.length) * 0.25 / SPEED_VALUES[std::min<int>(ts.speed, 6)]);
+    return std::max(q, 0.25);
+}
+
+void Engine::queuePattern(int p)
+{
+    p = std::clamp(p, 0, NPAT - 1);
+    if (running)
+        patNext.store(p);
+    else
+        patIndex.store(p), patNext.store(-1);
+}
+
+bool Engine::nextPattern()
+{
+    const int was = patIndex.load();
+    int to = was;
+    if (songMode.load() && songLen.load() > 0) {
+        const int n = songLen.load();
+        int sp = std::clamp(songPos.load(), 0, n - 1);
+        if (++songRep >= std::max<int>(1, song[sp].reps))
+            songRep = 0, sp = (sp + 1) % n;
+        songPos.store(sp);
+        to = song[sp].pat;
+    } else if (const int q = patNext.exchange(-1); q >= 0) {
+        to = q;
+        for (int i = 0; i < chainLen.load(); ++i)   /* (a pattern of the chain picked: the chain goes on from there) */
+            if (chain[i] == q) chainPos = i;
+    } else if (chainLen.load() > 1) {
+        chainPos = (chainPos + 1) % chainLen.load();
+        to = chain[chainPos];
+    }
+    to = std::clamp(to, 0, NPAT - 1);
+    if (to == was)
+        return false;
+    patIndex.store(to);
+    wasPlaying = false;   /* (each track starts again at its first step; 1ST and A:B count from here) */
+    return true;
+}
+
 void Engine::process(float *L, float *R, int n, const Transport &tr)
 {
+    if (!tr.playing) {
+        running = false;
+        processSeg(L, R, n, tr);
+        return;
+    }
+    if (!running) {   /* starting: the song from its top, else on the pattern grid (a host can start mid-song) */
+        running = true, songRep = 0, chainPos = 0;
+        if (songMode.load() && songLen.load() > 0) {
+            songPos.store(0);
+            patIndex.store(song[0].pat);
+            patStart = tr.ppq;
+        } else {
+            if (const int q = patNext.exchange(-1); q >= 0) patIndex.store(q);
+            const double Q = patQuarters(patIndex.load());
+            patStart = std::floor(tr.ppq / Q + 1.0e-9) * Q;
+        }
+        loopEnd = patStart + patQuarters(patIndex.load());
+        wasPlaying = false;
+    }
+    if (tr.ppq < patStart - 1.0e-9 || tr.ppq > loopEnd + 1.0) {   /* (the host jumped) */
+        const double Q = patQuarters(patIndex.load());
+        patStart = std::floor(tr.ppq / Q + 1.0e-9) * Q, loopEnd = patStart + Q;
+        wasPlaying = false;
+    }
+    const double bps = tr.bpm / 60.0 / sr;
+    const int b = (int)std::ceil((loopEnd - tr.ppq) / bps - 1.0e-6);
+    if (b < n) {   /* a loop of the pattern ends in this block: maybe another pattern from here */
+        const bool change = songMode.load() || patNext.load() >= 0 || chainLen.load() > 1;
+        const double end = loopEnd;
+        if (b > 0) {
+            segLimit = change ? end - patStart : 1.0e18;   /* (the old pattern plays nothing past its end) */
+            processSeg(L, R, b, tr);
+            segLimit = 1.0e18;
+        }
+        const int at = std::max(0, b);
+        if (nextPattern())
+            patStart = end;
+        loopEnd = end + patQuarters(patIndex.load());
+        Transport t2 = tr;
+        t2.ppq = tr.ppq + bps * at;
+        process(L + at, R + at, n - at, t2);
+        return;
+    }
+    processSeg(L, R, n, tr);
+}
+
+/* ------------------------------------------------------------------------------------------- LIVE RECORDING --- */
+bool Engine::recStep(int track, double &stepLen, long &k, int &micro) const
+{
+    if (!recArm.load() || !running)
+        return false;
+    const TrackSeq &ts = pat[patIndex.load()].t[track];
+    stepLen = 0.25 / SPEED_VALUES[std::min<int>(ts.speed, 6)];
+    const double kf = (ppqEnd - patStart) / stepLen;
+    k = (long)std::floor(kf + 0.5);
+    micro = std::clamp((int)std::lround((kf - (double)k) * 24.0), -23, 23);
+    return true;
+}
+
+void Engine::recNoteOn(int track, int note, float vel)
+{
+    double stepLen;
+    long k;
+    int micro;
+    if (!recStep(track, stepLen, k, micro))
+        return;
+    TrackSeq &ts = pat[patIndex.load()].t[track];
+    const int len = std::max<int>(1, ts.length), i = (int)(((k % len) + len) % len);
+    Step &st = ts.s[i];
+    st.type = TRIG_NOTE, st.note = (uint8_t)std::clamp(note, 0, 127), st.vel = (uint8_t)std::clamp((int)std::lround(vel * 127.0f), 1, 127);
+    st.micro = (int8_t)micro;
+    st.cond = C_NONE;
+    recHeld[track][note & 127] = {i, ppqEnd};
+    recK[track] = k, recI[track] = i;   /* (it already sounds: the sequencer does not play it again on this pass) */
+}
+
+void Engine::recNoteOff(int track, int note)
+{
+    RecHeld &h = recHeld[track][note & 127];
+    if (h.step < 0)
+        return;
+    double stepLen;
+    long k;
+    int micro;
+    if (recStep(track, stepLen, k, micro)) {   /* the length held, as LEN (1/8 step .. 128 steps) */
+        const double steps = std::max(0.125, (ppqEnd - h.at) / stepLen);
+        const float idx = (float)(std::log2(steps / 0.125) / 10.0);
+        pat[patIndex.load()].t[track].s[h.step].len = (uint8_t)std::clamp((int)std::lround(idx * 127.0f), 0, 127);
+    }
+    h.step = -1;
+}
+
+void Engine::recLock(int track, int p, float v)
+{
+    double stepLen;
+    long k;
+    int micro;
+    if (track < 0 || track >= NTR || p < 0 || p >= NLOCKABLE || !recStep(track, stepLen, k, micro))
+        return;
+    TrackSeq &ts = pat[patIndex.load()].t[track];
+    const int len = std::max<int>(1, ts.length), i = (int)(((k % len) + len) % len);
+    Step &st = ts.s[i];
+    if (st.type == TRIG_NONE)
+        st.type = TRIG_LOCK;   /* a trigless lock */
+    st.setLock(p, v);
+}
+
+void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
+{
+    ppqEnd = tr.ppq + (tr.playing ? tr.bpm / 60.0 / sr * n : 0.0);
     lastBpm = std::max(20.0, tr.bpm);
     schedule(n, tr);
     std::memset(L, 0, sizeof(float) * (size_t)n);

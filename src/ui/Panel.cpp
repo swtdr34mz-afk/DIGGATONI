@@ -798,6 +798,9 @@ struct Panel::Display : juce::Component
         else if (panel.mode == Panel::M_TRK) foot = "TRK: PICK A TRACK";
         else if (panel.mode == Panel::M_MUTE) foot = "MUTE: TRIG KEYS";
         else if (panel.mode == Panel::M_KEYB) foot = "KEYB OCT " + juce::String(panel.octave >= 0 ? "+" : "") + juce::String(panel.octave) + " " + MACH_NAME[e.machineOf(t)];
+        else if (panel.mode == Panel::M_PTN) foot = e.chainLen.load() > 1 ? "PTN: CHAIN OF " + juce::String(e.chainLen.load()) : "PTN: PICK, MORE=CHAIN";
+        else if (panel.mode == Panel::M_SONG) foot = "SONG " + juce::String(e.songLen.load()) + " ROWS " + (e.songMode.load() ? "ON" : "OFF");
+        else if (e.recArm.load()) foot = "REC T" + juce::String(t + 1).paddedLeft('0', 2) + " " + MACH_NAME[e.machineOf(t)];
         str(foot, 1, 57, false, 21);
     }
     void paint(juce::Graphics &g) override
@@ -883,15 +886,29 @@ void Panel::build()
             mode = mode == want ? M_GRID : want;
             heldStep = -1;
         };
+        /* PTN: the trig keys pick the next pattern (at the end of the one playing); more than one picked: a chain */
         auto *pt = key(L::PTN, 101.0f, KH, "PTN");
+        pt->lit = [this] { return mode == M_PTN ? 1.0f : (proc.engine().chainLen.load() > 1 ? 0.4f : 0.0f); };
         pt->onDown = [this](const juce::ModifierKeys &) {
-            auto &e = proc.engine();
-            const int n = (e.patIndex.load() + 1) % NPAT;
-            e.patIndex.store(n);
-            message("PATTERN", juce::String("A") + juce::String(n + 1).paddedLeft('0', 2));
+            mode = mode == M_PTN ? M_GRID : M_PTN;
+            ptnPicks = 0, heldStep = -1, funcLatch = false;
         };
+        /* SONG: the trig keys add rows (the same pattern again: one more repeat), NO takes the last row away,
+           YES or FUNC + SONG plays the song or stops it */
         auto *so = key(L::SONG, 101.0f, KH, "SONG");
-        so->onDown = [this](const juce::ModifierKeys &) { message("SONG", "NEXT UPDATE"); };
+        so->lit = [this] { return proc.engine().songMode.load() ? 1.0f : (mode == M_SONG ? 0.5f : 0.0f); };
+        so->onDown = [this](const juce::ModifierKeys &m) {
+            auto &e = proc.engine();
+            if (func(m)) {
+                funcLatch = false;
+                e.songMode.store(!e.songMode.load() && e.songLen.load() > 0);
+                message("SONG MODE", e.songMode.load() ? "ON" : "OFF");
+                return;
+            }
+            mode = mode == M_SONG ? M_GRID : M_SONG;
+            heldStep = -1;
+            if (mode == M_SONG) message("SONG EDIT", "TRIG: ADD  NO: UNDO");
+        };
     }
     /* the menu keys under the screen: PERFORM, SETTINGS, VOICE SETUP, TEMPO */
     {
@@ -928,7 +945,10 @@ void Panel::build()
         };
         for (int i = 0; i < 3; ++i) {   /* REC, PLAY, STOP (FUNC: copy, clear, paste) */
             auto *t = key({L::TR_X[i], L::TR_Y}, 101.0f, 55.0f, "", 1 + i);
-            t->lit = [this, i] { return i == 1 && (proc.ownPlay.load() || proc.hostPlaying.load()) ? 1.0f : 0.0f; };
+            t->lit = [this, i] {
+                if (i == 0) return proc.engine().recArm.load() ? ((proc.ownPlay.load() || proc.hostPlaying.load()) && (juce::Time::getMillisecondCounter() / 300) % 2 ? 0.45f : 1.0f) : 0.0f;
+                return i == 1 && (proc.ownPlay.load() || proc.hostPlaying.load()) ? 1.0f : 0.0f;
+            };
             t->onDown = [this, i](const juce::ModifierKeys &m) { transport(i, m); };
         }
     }
@@ -947,9 +967,28 @@ void Panel::build()
     /* YES, NO, the arrows, PAGE */
     {
         auto *yes = key(L::YES, KW, KH, "YES");
-        yes->onDown = [this](const juce::ModifierKeys &) { proc.audition(sel(), (int)std::lround(proc.param(pidx(sel(), TP_T_NOTE))->get() * 127.0f) + octave * 12); };
+        yes->onDown = [this](const juce::ModifierKeys &) {
+            auto &e = proc.engine();
+            if (mode == M_SONG) {
+                e.songMode.store(!e.songMode.load() && e.songLen.load() > 0);
+                message("SONG MODE", e.songMode.load() ? "ON" : "OFF");
+                return;
+            }
+            proc.audition(sel(), (int)std::lround(proc.param(pidx(sel(), TP_T_NOTE))->get() * 127.0f) + octave * 12);
+        };
         auto *no = key(L::NO, KW, KH, "NO");
-        no->onDown = [this](const juce::ModifierKeys &) { heldStep = -1; mode = M_GRID; funcLatch = false; };
+        no->onDown = [this](const juce::ModifierKeys &) {
+            auto &e = proc.engine();
+            if (mode == M_SONG && e.songLen.load() > 0) {
+                e.songLen.store(e.songLen.load() - 1);
+                if (e.songLen.load() == 0) e.songMode.store(false);
+                message("SONG", juce::String(e.songLen.load()) + " ROWS");
+                return;
+            }
+            heldStep = -1;
+            mode = M_GRID;
+            funcLatch = false;
+        };
         const juce::Point<float> ap[4] = {L::UP, L::DOWN, L::LEFTA, L::RIGHT};
         const char *const AR[4] = {"^", "v", "<", ">"};
         for (int i = 0; i < 4; ++i) {
@@ -1168,6 +1207,34 @@ void Panel::stepClick(int i, const juce::ModifierKeys &m, bool longPress)
         e.muteMask.fetch_xor(1u << i);
         return;
     }
+    auto pname = [](int p) { return juce::String("A") + juce::String(p + 1).paddedLeft('0', 2); };
+    if (mode == M_PTN) {
+        if (ptnPicks < 64) ptnPick[ptnPicks++] = i;
+        if (ptnPicks == 1) {   /* one: the next pattern (now, when stopped) */
+            e.chainLen.store(0);
+            e.queuePattern(i);
+            message("PATTERN", pname(i) + (proc.ownPlay.load() || proc.hostPlaying.load() ? " NEXT" : ""));
+        } else {   /* more: a chain, in the order picked */
+            for (int j = 0; j < ptnPicks; ++j)
+                e.chain[j] = ptnPick[j];
+            e.chainLen.store(ptnPicks);
+            juce::String c;
+            for (int j = 0; j < std::min(ptnPicks, 4); ++j)
+                c << (j ? "-" : "") << pname(ptnPick[j]);
+            message("CHAIN", c + (ptnPicks > 4 ? "..." : ""));
+        }
+        return;
+    }
+    if (mode == M_SONG) {
+        const int n = e.songLen.load();
+        if (n > 0 && e.song[n - 1].pat == i && e.song[n - 1].reps < 99)
+            ++e.song[n - 1].reps;
+        else if (n < Engine::NSONG)
+            e.song[n] = {(uint8_t)i, 1}, e.songLen.store(n + 1);
+        const auto &r = e.song[e.songLen.load() - 1];
+        message("ROW " + juce::String(e.songLen.load()), pname(r.pat) + " X" + juce::String(r.reps));
+        return;
+    }
     if (mode == M_KEYB) {   /* the trig keys as a keyboard, C at the first */
         keyNote[i] = 48 + octave * 12 + i;
         proc.noteFromPanel(sel(), keyNote[i], true);
@@ -1231,7 +1298,10 @@ void Panel::transport(int k, const juce::ModifierKeys &m)
     else if (k == 2) {
         if (!proc.ownPlay.load()) e.allNotesOff();
         proc.ownPlay.store(false);
-    } else message("REC", "LIVE RECORDING: NEXT UPDATE");
+    } else {   /* REC: LIVE RECORDING on or off (notes and knob moves go into the pattern while it plays) */
+        e.recArm.store(!e.recArm.load());
+        message("LIVE RECORDING", e.recArm.load() ? "ON" : "OFF");
+    }
 }
 
 void Panel::arrow(int dir)
@@ -1294,6 +1364,11 @@ void Panel::poll()
         if (mode == M_TRK) kind = i == sel() ? 1 : 0, play = false, locks = false, dim = false;
         if (mode == M_MUTE) kind = (mutes >> i) & 1u ? 0 : 1, play = false, locks = false, dim = false;
         if (mode == M_KEYB) kind = keyNote[i] > 0 ? 1 : 0, play = false, locks = false, dim = false;
+        if (mode == M_PTN || mode == M_SONG) {   /* the pattern playing lit, the next one blinking */
+            const int nx = e.patNext.load();
+            kind = i == e.patIndex.load() || (nx == i && (juce::Time::getMillisecondCounter() / 250) % 2) ? 1 : 0;
+            play = false, locks = false, dim = e.pat[i].empty() && i != e.patIndex.load();
+        }
         const bool held = heldStep == i;
         if (kind != s->kind || play != s->play || locks != s->locks || held != s->held || dim != s->dim) {
             s->kind = kind, s->play = play, s->locks = locks, s->held = held, s->dim = dim;

@@ -37,7 +37,7 @@ public:
     struct StepKey;
     struct Display;
     enum Page { P_TRIG, P_SYN1, P_SYN2, P_SYN3, P_SYN4, P_FLTR1, P_FLTR2, P_AMP, P_FX, P_MOD1, P_MOD2, P_MOD3, P_DLY, P_REV, P_CHR, P_CMP, NPAGE };
-    enum Mode { M_GRID, M_TRK, M_MUTE, M_KEYB };
+    enum Mode { M_GRID, M_TRK, M_MUTE, M_KEYB, M_PTN, M_SONG };
     Page page = P_SYN1;
     Mode mode = M_GRID;
     bool funcLatch = false, rtrg = false;
@@ -75,6 +75,7 @@ public:
     td::TrackSeq clipTrack;
     bool clipT = false;
     int keyNote[16] = {};            /* KEYB: the note each held trig key plays */
+    int ptnPick[64] = {}, ptnPicks = 0;   /* PTN: the patterns picked since PTN was pressed (more than one: a chain) */
 
 private:
     juce::SharedResourcePointer<dfui::Workers> workers;

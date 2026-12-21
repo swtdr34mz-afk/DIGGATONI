@@ -3,13 +3,15 @@
 /* DIGGATONI's engine, without JUCE.
  *
  * The sound: 64 voices shared by sixteen tracks (a MONO track keeps one, a POLY track up to sixteen; past that the
- * oldest note goes). Each voice plays its track's machine through its filter, amp and FX page (dsp/Voice.h); the dry sound and
+ * oldest note goes; OS RIFT: 256 voices, 32 a track). Each voice plays its track's machine through its filter, amp and FX page (dsp/Voice.h); the dry sound and
  * the sends go to the delay, the reverb and the chorus; the mix through the compressor and the master overdrive, then
  * the ear guard (no NaN, no DC, a peak limit at -3 dBFS).
  *
  * The sequencer (from HERZRASEN): every track up to 64 steps with its own length and speed; trigs and trigless locks;
  * per trig its note, velocity, length, micro timing, retrigs, accent, a trig condition (probability, FILL, PRE, NEI,
- * 1ST, A:B and their opposites) and up to NLOCK parameter locks, slides between trigs. */
+ * 1ST, A:B and their opposites) and up to NLOCK parameter locks, slides between trigs. A pattern change waits for the
+ * pattern's end; a chain plays its patterns in turn; SONG mode plays rows of a pattern and its repeats. LIVE RECORDING
+ * writes notes played and knobs turned into the pattern as it plays. */
 #pragma once
 #include "Params.h"
 #include "Voice.h"
@@ -92,6 +94,22 @@ public:
 
     Pattern pat[NPAT];
     std::atomic<int> patIndex{0};
+    /* the next pattern (at the end of the one playing; at once when stopped), a chain, the song */
+    static constexpr int NCHAIN = 64, NSONG = 64;
+    void queuePattern(int p);
+    std::atomic<int> patNext{-1};
+    int chain[NCHAIN] = {};
+    std::atomic<int> chainLen{0};
+    struct SongRow {
+        uint8_t pat = 0, reps = 1;
+    };
+    SongRow song[NSONG];
+    std::atomic<int> songLen{0}, songPos{0};
+    std::atomic<bool> songMode{false};
+    /* LIVE RECORDING: notes and knob moves into the pattern while it plays */
+    std::atomic<bool> recArm{false};
+    void recLock(int track, int p, float v);
+    double patQuarters(int p) const;   /* a pattern's length (its longest track) in quarter notes */
     std::atomic<bool> fill{false};
     std::atomic<uint32_t> muteMask{0};
     std::atomic<int> stepNow[NTR];
@@ -134,6 +152,18 @@ private:
     bool wasPlaying = false;
     double lastBpm = 120.0;
     struct Ev { int pos; int track; int step; long k; float curve; bool retrig; };
+    bool running = false;          /* (the transport ran in the last block) */
+    double patStart = 0.0, loopEnd = 0.0, ppqEnd = 0.0, segLimit = 1.0e18;
+    int chainPos = 0, songRep = 0;
+    struct RecHeld { int step = -1; double at = 0.0; };
+    RecHeld recHeld[NTR][128];
+    long recK[NTR];
+    int recI[NTR];
+    void processSeg(float *L, float *R, int n, const Transport &tr);
+    bool nextPattern();   /* true: another pattern */
+    void recNoteOn(int track, int note, float vel);
+    void recNoteOff(int track, int note);
+    bool recStep(int track, double &stepLen, long &k, int &micro) const;
     std::vector<Ev> evs;
     void schedule(int n, const Transport &tr);
     bool condTrue(int track, const Step &s, long k);

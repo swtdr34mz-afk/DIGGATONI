@@ -62,8 +62,16 @@ void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
 {
     juce::ScopedNoDenormals nd;
     const int n = buf.getNumSamples();
-    for (size_t i = 0; i < ps.size(); ++i)
-        eng->setParam((int)i, ps[i]->get());
+    {   /* the parameters; LIVE RECORDING: a knob of the selected track turned while it plays, a lock */
+        const int st = juce::jlimit(0, NTR - 1, selTrack.load());
+        const bool rec = eng->recArm.load();
+        for (size_t i = 0; i < ps.size(); ++i) {
+            const float v = ps[i]->get();
+            if (rec && v != eng->getParam((int)i) && (int)i >= pidx(st, 0) && (int)i < pidx(st, NLOCKABLE))
+                eng->recLock(st, (int)i - pidx(st, 0), v);
+            eng->setParam((int)i, v);
+        }
+    }
     /* the transport: the host's while it plays, else the own one (PLAY on the panel) */
     Transport tr;
     double bpm = 30.0 + ps[(size_t)gidx(G_TEMPO)]->get() * 270.0;
@@ -162,6 +170,16 @@ void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
             e->setAttribute("i", i);
             e->addTextElement(patternText(eng->pat[i]));
         }
+    {   /* the chain and the song */
+        juce::String c, so;
+        for (int i = 0; i < eng->chainLen.load(); ++i)
+            c << eng->chain[i] << ' ';
+        for (int i = 0; i < eng->songLen.load(); ++i)
+            so << (int)eng->song[i].pat << ':' << (int)eng->song[i].reps << ' ';
+        pp->setAttribute("chain", c.trim());
+        pp->setAttribute("song", so.trim());
+        pp->setAttribute("songMode", eng->songMode.load() ? 1 : 0);
+    }
     copyXmlToBinary(x, dest);
 }
 
@@ -190,6 +208,22 @@ void DgProcessor::setStateInformation(const void *data, int size)
                 patternFromText(e->getAllSubText().toStdString(), eng->pat[i]);
         }
         eng->patIndex.store(juce::jlimit(0, NPAT - 1, pp->getIntAttribute("current", 0)));
+        juce::StringArray c, so;
+        c.addTokens(pp->getStringAttribute("chain"), " ", "");
+        c.removeEmptyStrings();
+        int n = 0;
+        for (auto &t : c)
+            if (n < Engine::NCHAIN) eng->chain[n++] = juce::jlimit(0, NPAT - 1, t.getIntValue());
+        eng->chainLen.store(n);
+        so.addTokens(pp->getStringAttribute("song"), " ", "");
+        so.removeEmptyStrings();
+        n = 0;
+        for (auto &t : so)
+            if (n < Engine::NSONG)
+                eng->song[n++] = {(uint8_t)juce::jlimit(0, NPAT - 1, t.upToFirstOccurrenceOf(":", false, false).getIntValue()),
+                                  (uint8_t)juce::jlimit(1, 99, t.fromFirstOccurrenceOf(":", false, false).getIntValue())};
+        eng->songLen.store(n);
+        eng->songMode.store(pp->getIntAttribute("songMode", 0) != 0);
     }
 }
 
