@@ -11,9 +11,10 @@ namespace dgui
 juce::Rectangle<float> Bar::box(int b) const
 {
     if (b == 4) return {168.0f, 7.0f, 34.0f, (float)H - 14.0f};    /* the sound: back, its name (the list), next, SAVE */
-    if (b == 5) return {206.0f, 7.0f, 306.0f, (float)H - 14.0f};
-    if (b == 6) return {516.0f, 7.0f, 34.0f, (float)H - 14.0f};
-    if (b == 7) return {554.0f, 7.0f, 78.0f, (float)H - 14.0f};
+    if (b == 5) return {206.0f, 7.0f, 264.0f, (float)H - 14.0f};
+    if (b == 6) return {474.0f, 7.0f, 34.0f, (float)H - 14.0f};
+    if (b == 7) return {512.0f, 7.0f, 58.0f, (float)H - 14.0f};
+    if (b == 8) return {574.0f, 7.0f, 58.0f, (float)H - 14.0f};   /* KIT: all sixteen sounds */
     if (b >= 2) return {650.0f + (float)(b - 2) * 104.0f, 7.0f, 96.0f, (float)H - 14.0f};   /* the views */
     return {(float)Panel::W - (b == 0 ? 112.0f : 58.0f), 7.0f, 46.0f, (float)H - 14.0f};
 }
@@ -27,7 +28,7 @@ void Bar::paint(juce::Graphics &g)
     g.setColour(juce::Colour(0xff3fdacf));
     g.setFont(font(19.0f, true));
     g.drawText("DIGGATONI", juce::Rectangle<float>(18.0f, 0.0f, 300.0f, (float)H), juce::Justification::centredLeft);
-    for (int b = 4; b < 8; ++b) {   /* the sound's strip */
+    for (int b = 4; b < 9; ++b) {   /* the sound's strip, KIT */
         auto r = box(b);
         g.setGradientFill(juce::ColourGradient(b == 5 ? juce::Colour(0xff0d1416) : juce::Colour(0xff3a3530), r.getX(), r.getY(),
                                                b == 5 ? juce::Colour(0xff081012) : juce::Colour(0xff26221e), r.getX(), r.getBottom(), false));
@@ -47,7 +48,7 @@ void Bar::paint(juce::Graphics &g)
         } else {
             g.setColour(juce::Colour(0xffeae2d2));
             g.setFont(font(b == 7 ? 15.0f : 17.0f, true));
-            g.drawText(b == 4 ? "<" : b == 6 ? ">" : "SAVE", r, juce::Justification::centred);
+            g.drawText(b == 4 ? "<" : b == 6 ? ">" : b == 7 ? "SAVE" : "KIT", r, juce::Justification::centred);
         }
     }
     g.setColour(juce::Colour(0xffd8cfc2));
@@ -77,7 +78,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     for (int b = 0; b < 2; ++b)
         if (box(b).contains(p) && onSize)
             onSize(b == 0 ? -0.1f : 0.1f);
-    for (int b = 4; b < 8; ++b)
+    for (int b = 4; b < 9; ++b)
         if (box(b).contains(p) && onPreset)
             onPreset(b - 4);
     for (int b = 2; b < 4; ++b)
@@ -123,7 +124,7 @@ DgEditor::DgEditor(DgProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p),
     });
     bar.onPreset = [this](int a) { presetAction(a); };
     panel.onSound = [this](int a) {   /* the panel's PRESET key: the list; FUNC + it or YES: SAVE; FUNC + NO: RELOAD */
-        if (a == 0) presetAction(1);
+        if (a == 0) presetAction(4);   /* PRESET/KIT: the kit menu (the track's sound in it) */
         else if (a == 1) presetAction(3);
         else presetReload();
     };
@@ -272,6 +273,10 @@ void DgEditor::presetAction(int a)
         }), true);
         return;
     }
+    if (a == 4) {   /* KIT: all sixteen tracks and the effects; PERFORM KIT */
+        kitMenu();
+        return;
+    }
     /* the list: INIT, the SIGNATURE sounds, the player's own (by folder), then the folder itself */
     juce::PopupMenu m;
     const auto &fac = dgp::factory();
@@ -323,5 +328,94 @@ void DgEditor::presetAction(int a)
                             });
                         }
                         sp->panel.repaint();
+                    });
+}
+
+/* ----------------------------------------------------------------------------------------------- the kits --- */
+static juce::File kitFolder()
+{
+    auto f = swtd::folder::of("DIGGATONI").getChildFile("Kits");
+    f.createDirectory();
+    return f;
+}
+
+void DgEditor::kitMenu()
+{
+    auto sp = juce::Component::SafePointer<DgEditor>(this);
+    juce::PopupMenu m;
+    const int pat = proc.engine().patIndex.load();
+    m.addSectionHeader("KIT: " + proc.kitName.toUpperCase() + "  (PATTERN A" + juce::String(pat + 1).paddedLeft('0', 2) + ")");
+    m.addItem(1, "INIT KIT");
+    const auto mine = swtd::presets::scan(kitFolder(), "*.dgkit");
+    if (!mine.empty()) {
+        m.addSectionHeader("YOUR KITS");
+        std::vector<juce::String> cats;
+        for (auto &e : mine) cats.push_back(e.category);
+        swtd::presets::addGrouped(m, cats, -1, [&](juce::PopupMenu &menu, int i) {
+            menu.addItem(100 + i, mine[(size_t)i].file.getFileNameWithoutExtension(), true, mine[(size_t)i].file.getFileNameWithoutExtension() == proc.kitName);
+        });
+    }
+    m.addSeparator();
+    m.addItem(2, "Save the kit...");
+    m.addItem(3, "PERFORM KIT (the sounds stay when the pattern changes)", true, proc.perform.load());
+    m.addItem(6, "The track's sound...");
+    m.addSeparator();
+    m.addItem(4, "Import a kit...");
+    m.addItem(5, "Open the kit folder");
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bar).withTargetScreenArea(bar.localAreaToGlobal(bar.box(8).toNearestInt())),
+                    [sp, mine](int r) {
+                        if (!sp || r == 0) return;
+                        auto &p = sp->proc;
+                        auto loadFile = [sp](const juce::File &f) {
+                            auto x = juce::XmlDocument::parse(f);
+                            if (!x || !x->hasTagName("DIGGATONI_KIT")) return;
+                            const auto &defs = td::params();
+                            sp->proc.applyKit([&](int i, float def) { return (float)x->getDoubleAttribute(defs[(size_t)i].id, def); });
+                            juce::StringArray pn;
+                            pn.addTokens(x->getStringAttribute("sounds"), "|", "");
+                            for (int t = 0; t < td::NTR; ++t) sp->proc.presetName[t] = t < pn.size() ? pn[t] : juce::String();
+                            sp->proc.kitName = f.getFileNameWithoutExtension();
+                            sp->panel.message("KIT", sp->proc.kitName.toUpperCase());
+                        };
+                        if (r == 1) {
+                            p.applyKit([](int, float def) { return def; });
+                            for (auto &n : p.presetName) n = {};
+                            p.kitName = "INIT KIT";
+                            sp->panel.message("KIT", "INIT KIT");
+                        } else if (r >= 100 && r - 100 < (int)mine.size()) {
+                            loadFile(mine[(size_t)r - 100].file);
+                        } else if (r == 3) {
+                            p.perform.store(!p.perform.load());
+                            sp->panel.message("PERFORM KIT", p.perform.load() ? "ON" : "OFF");
+                        } else if (r == 6) {
+                            sp->presetAction(1);
+                        } else if (r == 5) {
+                            kitFolder().startAsProcess();
+                        } else if (r == 4) {
+                            auto ch = std::make_shared<juce::FileChooser>("Import a DIGGATONI kit", juce::File(), "*.dgkit");
+                            ch->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [sp, ch, loadFile](const juce::FileChooser &fc) {
+                                const auto f = fc.getResult();
+                                if (!sp || !f.existsAsFile()) return;
+                                auto to = kitFolder().getChildFile(f.getFileName());
+                                f.copyFileTo(to);
+                                loadFile(to);
+                            });
+                        } else if (r == 2) {
+                            auto *w = new juce::AlertWindow("SAVE KIT", "All sixteen tracks and the effects: a name (a folder first makes a category: Drums/Dusty)", juce::MessageBoxIconType::NoIcon);
+                            w->addTextEditor("name", p.kitName == "INIT KIT" ? juce::String() : p.kitName);
+                            w->addButton("SAVE", 1, juce::KeyPress(juce::KeyPress::returnKey));
+                            w->addButton("CANCEL", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+                            w->enterModalState(true, juce::ModalCallbackFunction::create([sp, w](int res) {
+                                if (!sp || res != 1) return;
+                                auto name = w->getTextEditorContents("name").trim().replaceCharacters("\\:*?\"<>|", "_________");
+                                if (name.isEmpty()) return;
+                                auto f = kitFolder().getChildFile(name + ".dgkit");
+                                f.getParentDirectory().createDirectory();
+                                if (auto x = sp->proc.kitXml(f.getFileNameWithoutExtension()); x && x->writeTo(f)) {
+                                    sp->proc.kitName = f.getFileNameWithoutExtension();
+                                    sp->panel.message("KIT SAVED", sp->proc.kitName.toUpperCase());
+                                }
+                            }), true);
+                        }
                     });
 }

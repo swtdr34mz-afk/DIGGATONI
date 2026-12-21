@@ -764,7 +764,8 @@ struct Panel::Display : juce::Component
         /* the header, inverted: the pattern, the page and the tempo */
         fill(0, 0, 128, 9);
         const int pat = e.patIndex.load();
-        const juce::String head = juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1).paddedLeft('0', 2) + ":" + panel.pageName();
+        const bool pBlink = p.perform.load() && (juce::Time::getMillisecondCounter() / 400) % 2 == 0;   /* PERFORM KIT: a flashing P */
+        const juce::String head = juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1).paddedLeft('0', 2) + (pBlink ? "P" : ":") + panel.pageName();
         str(head, 1, 1, true, 12);
         str("BPM " + juce::String(p.bpmNow.load(), 1), 128 - 6 * 9, 1, true, 9);
         if (juce::Time::getMillisecondCounter() < panel.msgUntil) {
@@ -931,10 +932,15 @@ void Panel::build()
     {
         auto *pf = key({L::ICON_X[0], L::ICON_Y}, KW, KH, "", 17);
         pf->tip = "PERFORM";
-        pf->onDown = [this](const juce::ModifierKeys &m) {   /* the track's sound: the list (FUNC: save it) */
-            const bool f = func(m);
-            funcLatch = false;
-            if (onSound) onSound(f ? 1 : 0);
+        pf->lit = [this] { return proc.perform.load() ? 1.0f : 0.0f; };
+        pf->onDown = [this](const juce::ModifierKeys &m) {   /* PRESET/KIT: the kit menu; FUNC: PERFORM KIT on / off */
+            if (func(m)) {
+                funcLatch = false;
+                proc.perform.store(!proc.perform.load());
+                message("PERFORM KIT", proc.perform.load() ? "ON: SOUNDS STAY" : "OFF: KIT PER PATTERN");
+                return;
+            }
+            if (onSound) onSound(0);
         };
         auto *st = key({L::ICON_X[1], L::ICON_Y}, KW, KH, "", 7);
         st->tip = "SETTINGS";

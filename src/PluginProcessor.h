@@ -7,7 +7,9 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <vector>
 #include "Engine.h"
 
 class DgProcessor : public juce::AudioProcessor, private juce::Timer
@@ -58,6 +60,19 @@ public:
     std::atomic<int> uiView{0};
     juce::String presetName[td::NTR];   /* (the GUI's: each track's sound's name) */    /* the view the window last showed: 0 PANEL, 1 SOUND, 2 SEQ */
 
+    /* KITS: the sounds of all sixteen tracks and the effects. As on the Digitone, every pattern keeps its kit:
+       changing pattern keeps the tweaks in the old pattern's kit and loads the new one's (a pattern without one
+       takes the sounds playing). PERFORM KIT: neither - the sounds stay as they are across patterns. */
+    static const std::vector<int> &kitParams();          /* the host parameters a kit holds */
+    std::vector<float> kitVals[td::NPAT];
+    std::atomic<bool> kitHas[td::NPAT];
+    std::atomic<bool> perform{false};
+    juce::String kitName{"INIT KIT"};                      /* (the GUI's: the kit loaded last) */
+    /* a kit onto every track and the effects now (the message thread): from a file's values, by host id */
+    void applyKit(const std::function<float(int param, float def)> &value);
+    std::unique_ptr<juce::XmlElement> kitXml(const juce::String &name);
+    void pump() { timerCallback(); }   /* (the tests': the message thread's work at once) */
+
     /* a sound loaded with its own SYN knobs: its machine is not new (its knobs stay as loaded) */
     void keepSyn(int t) { lastMach[t] = td::choiceIndex(ps[(size_t)td::pidx(t, td::TP_MACH)]->get(), td::NMACH); }
 
@@ -72,5 +87,8 @@ private:
     int auditionOff[td::NTR] = {};    /* (samples left of an audition note, its note) */
     int auditionNote[td::NTR] = {};
     int lastMach[td::NTR];
+    int lastPat = 0, forcePat = -1;                       /* (the audio thread's: a kit loaded at a pattern change) */
+    std::atomic<int> kitToHost{-1};                       /* (that kit, for the message thread to give the host) */
+    std::atomic<bool> kitGiven{false};
     void timerCallback() override;    /* a new machine: its SYN knobs to that machine's INIT */
 };

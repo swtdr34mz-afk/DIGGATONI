@@ -42,6 +42,12 @@
 - Fehlt noch vor Release: ?-Knopf + Tooltips + Manual,
   Presets (Init + 3 SIGNATURE) mit Dropdown, Section Zoom, Live-Rec, Song/Chain, Mac-Icon, Homepage-Karte.
 
+## KIT-Modus (21.12.2026, abends)
+- Jedes Pattern hat sein eigenes Kit (alle Track-Parameter + FX). Beim Patternwechsel wird das alte gemerkt, das neue geladen (processBlock-Ende, `kitVals`/`kitHas`), der Host bekommt die Werte über `kitToHost` im Timer.
+- PERFORM KIT (FUNC+PRESET/KIT oder KIT-Menü): Sounds bleiben beim Patternwechsel; OLED zeigt ein blinkendes P statt ':'.
+- KIT-Knopf oben: INIT KIT, eigene Kits (Documents/swtdr34mz/DIGGATONI/Kits, Unterordner = Kategorie, .dgkit), Speichern, Import, Ordner öffnen.
+- Test: `DG_KITTEST=1 DiggatoniShot x.png` (Kit je Pattern, PERFORM, Speichern im Projekt).
+
 ## Offene Punkte
 
 1. (erledigt bis auf Song-Modus, Chains, Live-Rec, Presets) Gerüst.
