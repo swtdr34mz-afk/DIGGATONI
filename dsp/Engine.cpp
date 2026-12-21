@@ -471,6 +471,7 @@ int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
     }
     float k[NLOCKABLE];
     knobsFor(sl, k, 0.0f);
+    sl.v.bpm = (float)lastBpm;
     sl.v.start(machineOf(track), choiceIndex(tp(track, TP_FMACH), NFMACH), k, (float)note, vel, (uint32_t)(order * 2654435761u + 1u));
     flash.fetch_or(1u << track);
     idleSamples = 0;

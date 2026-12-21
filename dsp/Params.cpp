@@ -219,9 +219,13 @@ std::string paramText(int p, float v, int machine)
             return t;
         }
         if (machine == M_FMTONE && d.tp == 3) { /* B1 and B2: B2 runs up to 16, wraps, and B1 steps */
-            const int b = listIndex(v, NRATIO_AB * NRATIO_AB);
-            std::snprintf(t, sizeof t, "%g:%g", RATIO_AB[b / NRATIO_AB], RATIO_AB[b % NRATIO_AB]);
+            const int b = listIndex(v, NRATIO_B);
+            std::snprintf(t, sizeof t, "%g:%g", RATIO_C[b / NRATIO_C], RATIO_C[b % NRATIO_C]);
             return t;
+        }
+        if (machine == M_FMTONE && d.tp == 4) {
+            std::snprintf(t, sizeof t, "%+.0f", (v - 0.5f) * 52.0f);
+            return std::fabs(v - 0.5f) < 0.0095f ? "0" : t;
         }
         if (machine == M_JUNCTION && (d.tp == 0 || (d.tp >= 24 && d.tp < 32))) return rift::junction::ctlText(d.tp, (int)std::lround(v * 127.0f));
         if (machine == M_CONTOUR && d.tp == 8) return rift::contour::surfName((int)std::lround(v * 127.0f));

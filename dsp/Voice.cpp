@@ -128,12 +128,12 @@ const char *const SYN_KNOB[NMACH][32] = {
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
-    /* FM TONE: the Digitone II's own init sound (ALGO 2, C 1.00, A 2.75, B 0.25 / 6.00, MIX in the middle, A and B:
-       ATK 0, DEC half, END up) - LEV A and LEV B at 0: a bare sine at the note, as recorded from a DN2 */
-    {1.0f / 7.0f, 3.0f / 18.0f, 10.0f / 35.0f, 21.0f / 1295.0f, 0.5f, 0.0f, 0.0f, 0.5f,
-     0.0f, 0.5f, 1.0f, 0.0f, 0.0f, 0.5f, 1.0f, 0.0f,
+    /* FM TONE: the Digitone II's own init sound - ALGO 1, every ratio 1.00, HARM 0, MIX at X, the envelopes ATK 0,
+       DEC 32, END full, LEV A and LEV B at 0: a bare sine at the note */
+    {0.0f, 3.0f / 18.0f, 3.0f / 35.0f, 60.0f / 359.0f, 0.5f, 0.0f, 0.0f, 0.0f,
+     0.0f, 32.0f / 127.0f, 1.0f, 0.0f, 0.0f, 32.0f / 127.0f, 1.0f, 0.0f,
      0.0f, 1.0f, 1.0f, 0.25f, 0.0f, 1.0f, 1.0f, 0.0f,
-     0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0.3f, 0.0f},
+     0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f},
     {48.0f / 127.0f, 0.25f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
      0.3f, 0.0f, 3.0f / 24.0f, 0.3f, 0.3f, 0.0f, 7.0f / 24.0f, 0.0f,
      0.0f, 0.45f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -176,6 +176,7 @@ void Voice::prepare(float sampleRate)
     dt = 1.0f / sr;
     trp.prepare(sr);
     on = false;
+    fmt.prepare(sr);
     if (!silt) silt = std::make_unique<rift::silt::Voice>();
 }
 
@@ -195,15 +196,10 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
     fb[0] = fb[1] = 0.0f;
     trp.start(mach == M_FMDRUM && k[27] > 0.0f ? listIndex(k[26], TR_NUM) : -1, rng * 2654435761u + 1u);
     if (mach == M_FMTONE) {
-        const int r = listIndex(k[19], 5);   /* PHRT: OFF, ALL, C, A+B, A+B2 */
-        if (r == 1)
-            ph[0] = ph[1] = ph[2] = ph[3] = 0.0;
-        else if (r == 2)
-            ph[0] = 0.0;
-        else if (r == 3)
-            ph[1] = ph[2] = ph[3] = 0.0;
-        else if (r == 4)
-            ph[1] = ph[3] = 0.0;
+        uint32_t p[4];
+        for (int i = 0; i < 4; ++i)
+            p[i] = (uint32_t)(ph[i] * 16777215.0);
+        fmt.start(listIndex(k[19], 5), p);   /* PHRT: OFF, ALL, C, A+B, A+B2 */
     } else if (mach == M_FMDRUM) {
         ph[0] = (double)(k[18] * 0.25f);
         ph[1] = ph[2] = 0.0;
@@ -284,121 +280,28 @@ static const bool tuneRead = [] {
     return true;
 }();
 #endif
+/* a knob with a middle, the middle MIDI step (64) at rest too */
+static float mid(float x) { return x >= 0.4999f && x <= 0.5001f ? 0.0f : bip(x); }
+
 float Voice::fmTone()
 {
-    /* the operator envelopes: DELAY, ATTACK to full, DECAY to END, then END */
-    auto opEnv = [&](float &e, int &st, float &t, float atk, float dec, float end, float del, bool trig) {
-        if (!trig) {
-            e = 1.0f;
-            return;
-        }
-        t += dt;
-        if (st == 0) {
-            if (t >= 2.0f * del * del)
-                st = 1, t = 0.0f;
-            else
-                return;
-        }
-        if (st == 1) {
-            const float a = envT(atk) * 0.5f;
-            if (a <= 0.0f || t >= a) {
-                e = 1.0f, st = 2, t = 0.0f;
-            } else
-                e = t / a;
-            return;
-        }
-        if (st == 2) {
-            const float d = envT(dec) * 0.6f;
-            if (d <= 0.0f) {
-                e = end;
-                return;
-            }
-            e = end + (e - end) * co(d * 0.35f, sr);
-        }
-    };
-    opEnv(envA, stA, tA, k[8], k[9], k[10], k[16], k[17] > 0.5f);
-    opEnv(envB, stB, tB, k[12], k[13], k[14], k[20], k[21] > 0.5f);
-    const float f = noteHz(note) * std::exp2((drift[0]) / 1200.0f);
-    const float rc = RATIO_C[listIndex(k[1], NRATIO_C)], ra = RATIO_AB[listIndex(k[2], NRATIO_AB)], rb2 = RATIO_AB[listIndex(k[3], NRATIO_AB * NRATIO_AB) % NRATIO_AB],
-                rb = RATIO_AB[listIndex(k[3], NRATIO_AB * NRATIO_AB) / NRATIO_AB];
-    const float det = k[5] * k[5] * 0.03f;
-    const float fr[4] = {f * std::max(0.01f, rc + bip(k[24]) * 0.999f), f * std::max(0.01f, ra + bip(k[25]) * 0.999f) * (1.0f + det),
-                         f * std::max(0.01f, rb + bip(k[26]) * 0.999f) * (1.0f - det), f * std::max(0.01f, rb2 + bip(k[27]) * 0.999f) * (1.0f + det * 0.5f)};
-    for (int i = 0; i < 4; ++i) {
-        ph[i] += (double)(fr[i] * dt);
-        ph[i] -= std::floor(ph[i]);
+    FmKnobs q;
+    q.algo = listIndex(k[0], 8);
+    const int b = listIndex(k[3], NRATIO_B);   /* B2 runs through the list, B1 steps */
+    q.ratio[0] = RATIO_C[listIndex(k[1], NRATIO_C)] + mid(k[24]);
+    q.ratio[1] = RATIO_AB[listIndex(k[2], NRATIO_AB)] + mid(k[25]);
+    q.ratio[2] = RATIO_C[b / NRATIO_C] + mid(k[26]);
+    q.ratio[3] = RATIO_C[b % NRATIO_C] + mid(k[27]);
+    q.harm = mid(k[4]) * 26.0f;
+    q.dtun = k[5], q.fdbk = k[6], q.mix = k[7];
+    for (int g = 0; g < 2; ++g) {
+        const int o = 8 + 4 * g;
+        q.atk[g] = k[o], q.dec[g] = k[o + 1], q.end[g] = k[o + 2], q.lev[g] = k[o + 3];
+        q.del[g] = k[o + 8], q.trig[g] = k[o + 9] > 0.5f;
     }
-    const float h = bip(k[4]);
-    const float semis = (note - 60.0f) / 12.0f;
-    const float la = TUNE[0] * std::pow(k[11], TUNE[1]), lb = TUNE[2] * std::pow(k[15], TUNE[3]);
-    const float ia = envA * la * std::exp2(-semis * k[28]);
-    const float ib1 = envB * lb * std::exp2(-semis * k[29]);
-    const float ib2 = envB * lb * std::exp2(-semis * k[30]);
-    const float fbAmt = k[6] * k[6] * 2.2f * (fb[0] + fb[1]) * 0.5f;
-    const int algo = listIndex(k[0], 8);
-    auto op = [&](int i, float pm) { return shape(TWO_PI * (float)ph[i] + pm, h); };
-    float x = 0.0f, y = 0.0f, fbOut = 0.0f;
-    /* the outputs: a modulator heard as an output carries its own envelope */
-    const float ga = std::min(1.0f, 2.0f * envA * k[11]), gb = std::min(1.0f, 2.0f * envB * k[15]);
-    /* the eight algorithms exactly as the manual draws them (B.3): who modulates whom, where the feedback sits, and
-       which outputs go to X and Y - direct (no envelope) or through their operator envelope */
-    switch (algo) {
-    case 0: {   /* 1: A(fb) > C < B1 < B2; X = C, Y = B1 */
-        const float a = op(1, fbAmt), b2 = op(3, 0.0f);
-        const float b1 = op(2, b2 * ib2);
-        x = op(0, a * ia + b1 * ib1), y = b1, fbOut = a;
-        break;
-    }
-    case 1: {   /* 2: A > C; B2(fb) > B1; X = C, Y = B1 */
-        const float a = op(1, 0.0f), b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        x = op(0, a * ia), y = b1, fbOut = b2;
-        break;
-    }
-    case 2: {   /* 3: A(fb) > C, B2, B1; X = C + B2, Y = B1 */
-        const float a = op(1, fbAmt);
-        x = op(0, a * ia) + op(3, a * ia), y = op(2, a * ia), fbOut = a;
-        x *= 0.5f;
-        break;
-    }
-    case 3: {   /* 4: B2(fb) > B1 > A > C; X = C, Y = B1 */
-        const float b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        const float a = op(1, b1 * ib1);
-        x = op(0, a * ia), y = b1, fbOut = b2;
-        break;
-    }
-    case 4: {   /* 5: B1(fb) and B2 > A > C; X = C, Y = A */
-        const float b1 = op(2, fbAmt), b2 = op(3, 0.0f);
-        const float a = op(1, b1 * ib1 + b2 * ib2);
-        x = op(0, a * ia), y = a, fbOut = b1;
-        break;
-    }
-    case 5: {   /* 6: A(fb) > C and B1, B2 > C and B1; X = C, Y = B1 */
-        const float a = op(1, fbAmt), b2 = op(3, 0.0f);
-        const float m = a * ia + b2 * ib2;
-        x = op(0, m), y = op(2, m), fbOut = a;
-        break;
-    }
-    case 6: {   /* 7: A(fb) > C, B2 > B1; X = C + A (enveloped), Y = B1 + B2 (enveloped) */
-        const float a = op(1, fbAmt), b2 = op(3, 0.0f);
-        x = (op(0, a * ia) + a * ga) * 0.5f, y = (op(2, b2 * ib2) + b2 * gb) * 0.5f, fbOut = a;
-        break;
-    }
-    default: {  /* 8: A > C; B2 and B1(fb) heard; X = C + B2 (enveloped), Y = B1 (enveloped) */
-        const float a = op(1, 0.0f), b1 = op(2, fbAmt), b2 = op(3, 0.0f);
-        x = (op(0, a * ia) + b2 * gb) * 0.5f, y = b1 * gb, fbOut = b1;
-        break;
-    }
-    }
-    /* a direct (dotted) Y output still follows its group's LEV: at LEV 0 the DN2's init is a bare sine from C */
-    if (algo < 6)
-        y *= std::min(1.0f, 2.0f * (algo == 4 ? k[11] : k[15]));
-    y *= TUNE[4];
-    fb[1] = fb[0];
-    fb[0] = fbOut;
-    const float m = k[7] * 0.5f * PI;
-    return x * std::cos(m) + y * std::sin(m);
+    for (int i = 0; i < 3; ++i)
+        q.key[i] = k[28 + i];
+    return fmt.tick(q, noteHz(note), gate, bpm);
 }
 
 /* ------------------------------------------------------------------------------------------- FM DRUM --- */
@@ -720,7 +623,7 @@ float Voice::sourceTick()
     case M_FMDRUM: return fmDrum();
     /* the stock machines' levels against each other, as measured (FM DRUM the reference) */
     case M_WAVETONE: return waveTone() * 0.457f;
-    case M_SWARMER: return swarmer() * 0.30f;   /* (init level against a DN2 recording) */
+    case M_SWARMER: return swarmer() * 0.85f;   /* (the same) */
     case M_FASCIA: return fascia();
     /* RIFT's machines set level with the measured stock ones by loudness (tools/levelmatch: K-weighted, loudest 400 ms,
        the default sound and 16 variations on four notes; the DN2's own gain for them is not known yet) */
@@ -731,7 +634,7 @@ float Voice::sourceTick()
     case M_SPALL: return rift() * 2.7f;   /* (by loudness 12.6: its loud sounds would clip, so held at its loud end) */
     case M_STRATA: return rift() * 0.53f;
     case M_JUNCTION: return rift() * 3.26f;
-    default: return fmTone() * 0.56f;   /* (init level against a DN2 recording) */
+    default: return fmTone() * 1.57f;   /* (level against FM DRUM as a DN2 recording has it) */
     }
 }
 
@@ -808,6 +711,9 @@ float Voice::filterTick(float x)
     }
 }
 
+/* velocity: the DN2 gives 0.314 dB a step (40 dB over the range), as recorded on all four machines */
+static float velGain(float v) { return 0.6f * std::pow(10.0f, (v * 127.0f - 100.0f) * 0.0157f); }
+
 void Voice::render(float *L, float *R, int n)
 {
     if (!on)
@@ -829,7 +735,7 @@ void Voice::render(float *L, float *R, int n)
     const bool odPost = v[VP_X_ODRT] > 0.5f, srrPost = v[VP_X_SRRT] > 0.5f;
     const float srrStep = 1.0f + v[VP_X_SRR] * v[VP_X_SRR] * 63.0f;
     const float bits = v[VP_X_BR] < 0.005f ? 0.0f : std::exp2(16.0f - 15.0f * v[VP_X_BR]);
-    const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * (0.25f + 0.75f * vel);   /* (headroom: sixteen tracks share the mix) */
+    const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * velGain(vel);   /* (headroom: sixteen tracks share the mix) */
     for (int i = 0; i < n; ++i) {
         float x = sourceTick();
         age += dt;

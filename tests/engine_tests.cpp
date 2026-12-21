@@ -102,7 +102,40 @@ int main()
         check(ok, "parameters: ids unique, defaults 0..1, every one has a text");
         check(numParams() == NTR * NTP + NGLOBAL, "parameters: all of them", numParams());
         /* a fresh plugin starts with the DN2's init amp and filter on every track (not only after INIT PATCH) */
-        {
+        /* FM TONE: the init sound is a bare sine; LEV A brings partials; the B list; velocity's 40 dB */
+    {
+        auto partial = [](const std::vector<float> &x, float hz) {
+            double a = 0, b = 0;
+            for (size_t i = 0; i < x.size(); ++i) {
+                const double w = 0.5 - 0.5 * std::cos(6.283185307 * (double)i / (double)x.size());
+                a += w * x[i] * std::cos(6.283185307 * hz * (double)i / 48000.0), b += w * x[i] * std::sin(6.283185307 * hz * (double)i / 48000.0);
+            }
+            return 20.0 * std::log10(std::sqrt(a * a + b * b) + 1e-9);
+        };
+        auto play = [](float levA, float vel) {
+            float k[NKNOB] = {};
+            std::copy(SYN_DEF[M_FMTONE], SYN_DEF[M_FMTONE] + 32, k);
+            k[11] = levA;
+            float *v = k + 32;
+            v[VP_F_FRQ] = 1.0f, v[VP_F_ENV] = 0.5f, v[VP_F_WID] = 1.0f, v[VP_A_HLD] = v[VP_A_SUS] = v[VP_A_MODE] = 1.0f, v[VP_PAN] = 0.5f, v[VP_VOL] = 0.79f;
+            Voice o;
+            o.prepare(48000.0f);
+            o.start(M_FMTONE, FM_MULTI, k, 69.0f, vel, 1u);
+            std::vector<float> l(24000), r(24000);
+            o.render(l.data(), r.data(), 24000);
+            return std::vector<float>(l.begin() + 4800, l.end());
+        };
+        const auto a = play(0.0f, 1.0f), b = play(0.6f, 1.0f), c = play(0.0f, 27.0f / 127.0f);
+        const double f = partial(a, 440.0f);
+        double top = -200.0;
+        for (int h = 2; h < 12; ++h)
+            top = std::max(top, partial(a, 440.0f * (float)h) - f);
+        check(top < -55.0, "FM TONE init: a bare sine", (float)top);
+        check(partial(b, 880.0f) - partial(b, 440.0f) > -15.0, "FM TONE: LEV A brings the partials", (float)(partial(b, 880.0f) - partial(b, 440.0f)));
+        check(std::fabs(f - partial(c, 440.0f) - 31.4) < 0.5, "velocity: 0.314 dB a step", (float)(f - partial(c, 440.0f)));
+        check(NRATIO_B == 360 && listIndex(SYN_DEF[M_FMTONE][3], NRATIO_B) == 3 * NRATIO_C + 3, "ratio B: 360 pairs, init 1 : 1", NRATIO_B);
+    }
+    {
             bool amp = true;
             for (int t = 0; t < NTR; ++t) {
                 auto d = [&](int vp) { return params()[t * NTP + TP_V0 + vp].def; };

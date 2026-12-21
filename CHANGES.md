@@ -1,4 +1,8 @@
 ## Unreleased
+- FM TONE rebuilt from the ground up: eight algorithms, LEV, HARM, DTUN, feedback, envelopes, delays and key tracking now follow the Digitone II's own curves, checked knob by knob against it.
+- FM TONE's INIT is the original's: ALGO 1, every ratio 1.00, MIX at X, a bare sine.
+- RATIO B runs through the original's list of pairs; HARM reads -26 to +26.
+- Velocity has the original's range (about 40 dB) on every machine, and the four machines sit at the original's levels against each other.
 - Every track starts in POLY, drum tracks included.
 - Screen: every dot one display pixel with a thin gap like the hardware's OLED, the page titles in the 5 x 7 font at full size (readable again), no bloom.
 - FM DRUM: 48 transients instead of 4 - the hardware's 31 rebuilt from a recording (no samples, small spectrograms played as filtered noise and tones), plus 17 new ones (RIM, STICK, WOOD, METAL, SNAP, CHICK, AIR, ZAP, LASER, DROP, SUB, BEATER, TAPE, BIT, CRACKLE, GLITCH, THUMP+).

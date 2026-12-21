@@ -1,5 +1,12 @@
 # HANDOFF - DIGGATONI (in the spirit of the Digitone II)
 
+## Stand 21.12.2026 spätabends: FM TONE neu (nur diese Maschine)
+- `dsp/FmTone.h` neu geschrieben nach dem gemessenen Verhalten des DN2. Vergleich mit dem echten DSP-Code: 34 Einstellungen, im Mittel 0,4 dB Terzabstand (Ausnahme: hohes FDBK = Rauschen). Vergleich mit der C0PYC4T-Aufnahme: 24 Zufallsklänge 2,1 dB (vorher 23,5); gleiche Einstellung 3,9 dB, der DN2 gegen sich selbst 4,4 dB (freie Phasen).
+- WICHTIG für die anderen Maschinen: Die CCs der Aufnahme sind Rohwerte (HARM und OFFSET: Mitte 63, nicht 64; Ratios: Listenplatz, geklemmt). `tools/dn2/export.py` rechnet das jetzt richtig.
+- Anschlag und Lautstärke aller vier Maschinen nach der Aufnahme eingestellt.
+- Offen: FM DRUM, SWARMER, WAVETONE auf dieselbe Weise, einzeln, erst nach Freigabe. PR #2 bleibt `test` + `hold`.
+
+
 ## Stand (21.12.2026, morgens)
 
 - Repo swtdr34mz-afk/DIGGATONI (vorher TONIDUFERZ, GitHub leitet um).
