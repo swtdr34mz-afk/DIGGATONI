@@ -11,6 +11,8 @@
 #include "ui/Sound.h"
 #include "ui/Seq.h"
 #include "../common/SwtdKofi.h"
+#include "../common/SwtdHelp.h"
+#include "TipsText.h"
 
 namespace dgui
 {
@@ -48,6 +50,8 @@ private:
     dgui::Seq seqView;
     std::unique_ptr<szoom::Driver> zoom;
     swtd::KofiButton kofi;
+    swtd::HelpButton help{"diggatoni"};
+    swtd::Tips tips{this, "diggatoni", kTips};
     bool sized = false;
     int shownTrack = -1;
     void presetAction(int a);
