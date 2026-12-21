@@ -128,4 +128,4 @@ Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE 
 - SWARMER init: MAIN saw, level x0.30; harmonic shape within ~2 dB of the DN2.
 - Amp DEC/REL: tau = 14.5 ms * 165.5^((x-0.189)/0.811) (REL 24 = -60 dB in ~100 ms as recorded).
 - Open: FM DRUM transients (TRANS.wav: ~31 hit types, ours has 4 synthetic); WAVETONE and FM DRUM init vs recordings.
-- FM DRUM transients: dsp/Transient.h + generated dsp/Dn2Trans.h (tools/trans/analyze.py <TRANS.wav> <repo>; needs /tmp/tr/synth.cpp = small harness, see the script). 31 stock (spectral dist ~1-4 dB, level exact) + 17 designs. TLEV linear, full = recorded level.
+- FM DRUM transients: dsp/Transient.h + generated dsp/Dn2Trans.h (tools/trans/analyze.py <TRANS.wav> <repo>, harness tools/trans/synth.cpp; mkdir /tmp/tr first). 31 stock (spectral dist ~1-4 dB, level exact) + 17 designs. TLEV linear, full = recorded level.

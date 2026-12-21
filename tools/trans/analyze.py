@@ -143,7 +143,7 @@ def main():
     best = [None] * T; besterr = [1e9] * T
     for it in range(8):
         write_header(hdr, G, TH, zero, names)
-        subprocess.run(['g++', '-O2', '-std=c++17', '-I', repo, '/tmp/tr/synth.cpp', '-o', '/tmp/tr/synth'], check=True)
+        subprocess.run(['g++', '-O2', '-std=c++17', '-I', repo, os.path.join(repo, 'tools/trans/synth.cpp'), '-o', '/tmp/tr/synth'], check=True)
         err = []
         for t in range(T):
             Em = measured(repo, t)
@@ -156,14 +156,14 @@ def main():
         print('iter', it, 'band error mean %.2f dB, worst %.2f' % (np.mean(err), np.max(err)), flush=True)
     G = best
     write_header(hdr, G, TH, TA, names)
-    subprocess.run(['g++', '-O2', '-std=c++17', '-I', repo, '/tmp/tr/synth.cpp', '-o', '/tmp/tr/synth'], check=True)
+    subprocess.run(['g++', '-O2', '-std=c++17', '-I', repo, os.path.join(repo, 'tools/trans/synth.cpp'), '-o', '/tmp/tr/synth'], check=True)
     # each type's overall level onto its source (noise and tones together)
     for t in range(T):
         y = sum(render(repo, t, 1000 + 7919 * s_) ** 2 for s_ in range(4)).sum() / 4
         corr = 10 * np.log10(np.sum(hits[t] ** 2) / y)
         G[t] = G[t] + corr; TA[t] = TA[t] * 10 ** (corr / 20)
     write_header(hdr, G, TH, TA, names)
-    subprocess.run(['g++', '-O2', '-std=c++17', '-I', repo, '/tmp/tr/synth.cpp', '-o', '/tmp/tr/synth'], check=True)
+    subprocess.run(['g++', '-O2', '-std=c++17', '-I', repo, os.path.join(repo, 'tools/trans/synth.cpp'), '-o', '/tmp/tr/synth'], check=True)
     # final check: whole-hit band energy and loudness against the source
     for t in range(T):
         y = render(repo, t); h = hits[t]
