@@ -98,3 +98,8 @@ Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE 
 - FM DRUM: TUNE = semitones from the note (64 = note, +-60), shown as +n. Modulation index x0.3 and its decays x0.02 (the DN2's is a click). Open: A END > 0 on the DN2 leaves a steady partial near 2 kHz (A at ratio 16?), A RATIO is continuous on the DN2 (centroid 131 -> 1012 Hz over the CC range), FOLD.
 - RIFT levels are still the old guesses relative to the stock machines (FM TONE got 9 dB quieter): needs a RIFT recording.
 - Next: SWARMER (TUNE 100 % far off: DN2 a clean partial at 2 kHz, ours broadband), FM TONE other algorithms + HARM, FM DRUM A RATIO/END/FOLD, WAVETONE's broadband floor on the DN2 (-60 dB hiss/aliasing).
+
+### RIFT levels and voices (21.12.2026)
+- RIFT machines set level with the measured stock ones by loudness: tools/levelmatch.cpp (K-weighted, loudest 400 ms, defaults + 16 variations on 4 notes). Gains: FASCIA 4.1 (loudness says 6.4, held back so its loud sounds stay under 0 dB), SILT 1.72, LIGATURE 1.51, ORGAN 1.25, CONTOUR 0.74, SPALL 2.7 (loudness says 12.6, wide range), STRATA 0.53, JUNCTION 3.26. A RIFT recording from a DN2 would replace these.
+- Voices: OS STOCK 16 a track / 64 in all (as before); OS RIFT 32 a track / 256 in all (NVOICE 256, Engine ~11 MB, on the heap). Tests in engine_tests. One voice costs 0.3..2 % of a core (SWARMER the dearest).
+- Kenny's engines carry his DN2 cost cuts in their DSP (e.g. FASCIA: TWINS = 8 of 16 modes). Lifting them changes the sound and leaves bit-exactness: only with Kenny, as a separate "HQ" step.

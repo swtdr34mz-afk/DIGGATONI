@@ -394,6 +394,8 @@ void Engine::startSlide(int track, int stepI)
 int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
 {
     const bool mono = tp(track, TP_POLY) < 0.5f;
+    const bool riftOs = gp(G_OS) > 0.5f;
+    const int pool = riftOs ? NVOICE : NVOICE_STOCK, perTrack = riftOs ? NVOICE_TRACK_RIFT : NVOICE_TRACK;
     int vi = -1;
     if (mono)
         for (int i = 0; i < NVOICE; ++i)
@@ -413,7 +415,7 @@ int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
         }
         return vi;
     }
-    if (vi < 0 && !mono) {   /* a POLY track at its sixteen: its own oldest note goes */
+    if (vi < 0 && !mono) {   /* a POLY track at its most (16, RIFT 32): its own oldest note goes */
         int n = 0, oldest = -1;
         for (int i = 0; i < NVOICE; ++i)
             if (voice[i].v.active() && voice[i].track == track) {
@@ -421,17 +423,17 @@ int Engine::start(int track, int note, float vel, float lenSec, const Step *s)
                 if (oldest < 0 || voice[i].order < voice[oldest].order)
                     oldest = i;
             }
-        if (n >= NVOICE_TRACK)
+        if (n >= perTrack)
             vi = oldest;
     }
     if (vi < 0) {
-        for (int i = 0; i < NVOICE && vi < 0; ++i)
+        for (int i = 0; i < pool && vi < 0; ++i)
             if (!voice[i].v.active())
                 vi = i;
         if (vi < 0) {   /* all busy: the oldest released one, else the oldest */
             uint32_t best = UINT32_MAX;
             for (int pass = 0; pass < 2 && vi < 0; ++pass)
-                for (int i = 0; i < NVOICE; ++i)
+                for (int i = 0; i < pool; ++i)
                     if ((pass == 1 || !voice[i].v.gated()) && voice[i].order < best)
                         best = voice[i].order, vi = i;
         }

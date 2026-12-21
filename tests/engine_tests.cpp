@@ -124,11 +124,31 @@ int main()
         n = 0;
         for (int v = 0; v < NVOICE; ++v)
             n += r.e->voiceTrack(v) >= 0;
-        check(n == NVOICE, "128 notes on all tracks: 64 voices play", n);
+        check(n == NVOICE_STOCK, "128 notes on all tracks: 64 voices play", n);
         /* more notes than voices: the oldest goes, nothing breaks */
         for (int i = 0; i < 40; ++i)
             r.e->noteOn(5, 40 + i, 0.5f);
         check(r.run(0.2f) < 1.0f, "40 notes on 16 voices: no harm");
+        /* OS RIFT: 32 a track, 256 in all */
+        r.e->setParam(gidx(G_OS), 1.0f);
+        r.run(3.0f);
+        for (int i = 0; i < 40; ++i)
+            r.e->noteOn(6, 30 + i, 0.5f);
+        r.run(0.02f);
+        n = 0;
+        for (int v = 0; v < NVOICE; ++v)
+            n += r.e->voiceTrack(v) == 6;
+        check(n == NVOICE_TRACK_RIFT, "OS RIFT, POLY: 40 notes, 32 voices on the track", n);
+        for (int t = 0; t < NTR; ++t)
+            for (int i = 0; i < 20; ++i)
+                r.e->noteOn(t, 40 + i, 0.4f);
+        r.run(0.02f);
+        n = 0;
+        for (int v = 0; v < NVOICE; ++v)
+            n += r.e->voiceTrack(v) >= 0;
+        check(n == NVOICE, "OS RIFT: 320 notes on all tracks, 256 voices play", n);
+        check(r.run(0.2f) < 1.0f, "OS RIFT: 256 voices, no harm");
+        r.e->setParam(gidx(G_OS), 0.0f);
     }
     /* a long release really is long (a note still sounds a second after the note off) */
     {

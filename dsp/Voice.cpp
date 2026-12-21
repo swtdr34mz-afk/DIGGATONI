@@ -702,7 +702,7 @@ void Voice::riftBlock()
     fasPos -= (double)B;
 }
 
-float Voice::fascia() { return rift() * 1.4f; }
+float Voice::fascia() { return rift() * 4.1f; }   /* (by loudness 6.4: held back 4 dB so its loudest stay under 0 dB) */
 
 float Voice::rift()
 {
@@ -723,13 +723,15 @@ float Voice::sourceTick()
     case M_WAVETONE: return waveTone() * 0.457f;
     case M_SWARMER: return swarmer() * 0.832f;
     case M_FASCIA: return fascia();
-    case M_SILT: return rift() * 1.2f;
-    case M_LIGATURE: return rift() * 1.4f;
-    case M_ORGAN: return rift() * 1.4f;
-    case M_CONTOUR:
-    case M_SPALL:
-    case M_STRATA: return rift() * 1.4f;
-    case M_JUNCTION: return rift() * 1.2f;
+    /* RIFT's machines set level with the measured stock ones by loudness (tools/levelmatch: K-weighted, loudest 400 ms,
+       the default sound and 16 variations on four notes; the DN2's own gain for them is not known yet) */
+    case M_SILT: return rift() * 1.72f;
+    case M_LIGATURE: return rift() * 1.51f;
+    case M_ORGAN: return rift() * 1.25f;
+    case M_CONTOUR: return rift() * 0.74f;
+    case M_SPALL: return rift() * 2.7f;   /* (by loudness 12.6: its loud sounds would clip, so held at its loud end) */
+    case M_STRATA: return rift() * 0.53f;
+    case M_JUNCTION: return rift() * 3.26f;
     default: return fmTone() * 0.35f;
     }
 }
