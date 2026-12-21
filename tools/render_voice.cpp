@@ -75,6 +75,8 @@ int main(int argc, char **argv)
          {72, 79, 76, 84}, 0.3f, 1.5f},
         {"fascia_bow", M_FASCIA, FM_MULTI, {{0, 53.0f / 127}, {6, 0.0f}, {7, 90.0f / 127}, {8, 106.0f / 127}, {9, 121.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.6f}},
          {48, 55}, 1.2f, 0.8f},
+        {"ligature_dxbell", M_LIGATURE, FM_MULTI, {{0, 26.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {60, 67, 72}, 0.6f, 0.6f},
+        {"ligature_benjoln", M_LIGATURE, FM_MULTI, {{0, 123.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {48}, 1.5f, 0.6f},
         {"silt_bow", M_SILT, FM_MULTI, {{V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {48, 55}, 1.2f, 0.6f},
         {"silt_membrane", M_SILT, FM_MULTI, {{24, 47.0f / 127}, {25, 6.0f / 127}, {6, 120.0f / 127}, {8, 120.0f / 127}, {26, 47.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {57, 64}, 0.8f, 0.6f},
         {"silt_fluid", M_SILT, FM_MULTI, {{24, 111.0f / 127}, {26, 47.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {50}, 1.5f, 0.6f},

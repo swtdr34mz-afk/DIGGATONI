@@ -84,6 +84,28 @@ inline float tanh_r(float x)
 inline float frac(float x) { return x - std::floor(x); }
 
 inline float floorf_(float x) { return std::floor(x); }
+/* organ/live.py's (Ravel's rv_math.h) exp2: a degree-6 polynomial on the fraction, 2^n by the exponent's bits */
+inline float oexp2f(float x)
+{
+    if (x < F(-126.0)) return 0.0f;
+    if (x > F(127.0)) x = F(127.0);
+    const float n = std::floor(x), f = x - n;
+    float p = F(0.000218775048);
+    p = p * f + F(0.00123878215);
+    p = p * f + F(0.00968458045);
+    p = p * f + F(0.0554804263);
+    p = p * f + F(0.240230502);
+    p = p * f + F(0.693146929);
+    p = p * f + F(1.0);
+    const uint32_t b = (uint32_t)((int)n + 127) << 23;
+    float sc;
+    std::memcpy(&sc, &b, 4);
+    return p * sc;
+}
+inline float oexpf(float x) { return oexp2f(x * F(1.44269504088896)); }
+inline float oclampf(float x, float lo, float hi) { return (x > lo && x < hi) ? x : (x > lo ? hi : lo); }
+inline const float ODT = 1.0f / 48000.0f;
+inline float noteHz(float n) { return F(440.0) * oexp2f((n - F(69.0)) * (1.0f / 12.0f)); }
 /* organ/live.py's sine: a turn's range reduction, then an odd polynomial on a quarter */
 inline float sinHalf(float x)
 {
@@ -107,6 +129,7 @@ inline float sinf_(float x)
     const float r = (x - k * F(6.28125)) - k * F(1.93530718e-3);
     return sinR(r * F(0.159154943));
 }
+inline float sinTurns(float ph) { return sinR(ph - std::floor(ph + F(0.5))); }
 inline float cosf_(float x) { return sinf_(x + F(1.57079633)); }
 inline float tanf_(float x)
 {
