@@ -129,3 +129,8 @@ Levels now within 0.1 dB of each other against the DN2 (FM TONE x0.35, WAVETONE 
 - Amp DEC/REL: tau = 14.5 ms * 165.5^((x-0.189)/0.811) (REL 24 = -60 dB in ~100 ms as recorded).
 - Open: FM DRUM transients (TRANS.wav: ~31 hit types, ours has 4 synthetic); WAVETONE and FM DRUM init vs recordings.
 - FM DRUM transients: dsp/Transient.h + generated dsp/Dn2Trans.h (tools/trans/analyze.py <TRANS.wav> <repo>, harness tools/trans/synth.cpp; mkdir /tmp/tr first). 31 stock (spectral dist ~1-4 dB, level exact) + 17 designs. TLEV linear, full = recorded level.
+
+## Stand 21.12.2026 20:00 - DIGGATONI pausiert (Tom: "Dann lassen wir das")
+- FM DRUM nach Tom: nichts wie beim Original ausser TUNE; FDBK klingt komisch; GRAN (Seite 4) - nichts zu hören.
+- Vor dem nächsten Anlauf: FM DRUM komplett gegen DN2-Aufnahmen kalibrieren (je Regler ein Sweep vom DN2 als WAV), nicht schätzen.
+- Release v1.0 noch öffentlich (Tom setzt ihn auf Entwurf); Test-PR #2 bleibt auf hold.
