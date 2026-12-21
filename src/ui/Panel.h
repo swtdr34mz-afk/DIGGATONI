@@ -73,6 +73,8 @@ public:
     DgProcessor &proc;
     juce::String msgA, msgB;
     juce::uint32 msgUntil = 0;
+    int turnSlot = -1;              /* (the screen shows this slot's value instead of its picture a moment) */
+    juce::uint32 turnUntil = 0;
     int lastTouched = -1;
     juce::uint32 lastTouchAt = 0;
     std::vector<StepKey *> steps;

@@ -1,4 +1,5 @@
 ## Unreleased
+- The screen now looks like the Digitone II's: the pattern and the page title in the header bar, the page key, track and level on the left, each control as its picture (knob, switch, slider, value box), the envelopes drawn over the AMP, FILTER and FM TONE pages; the AMP and FILTER 2 pages in the hardware's order.
 - INIT sound: FM TONE starts as the Digitone II's init sound shows it (ALGO 2, ratios C 1.00 / A 2.75 / B 0.25 6.00, MIX centred, both modulator levels up), so every SYN knob does something from the start; on drum tracks INIT now holds its note instead of a short blip.
 
 ## 1.0
