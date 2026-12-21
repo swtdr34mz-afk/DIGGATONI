@@ -70,7 +70,8 @@ juce_add_plugin(Diggatoni
 juce_add_binary_data(DiggatoniData SOURCES
     fonts/FiraSans-SemiBold.ttf
     fonts/FiraSans-Bold.ttf
-    res/swtdr34mz-tag.png)
+    res/swtdr34mz-tag.png
+    res/logo.png)
 
 set(DG_SOURCES
     src/PluginProcessor.cpp

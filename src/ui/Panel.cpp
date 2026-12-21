@@ -1294,7 +1294,16 @@ juce::Image Panel::makeBackground(float sc)
         g.drawRoundedRectangle(f.reduced(1.2f), 9.0f, 0.7f);
         g.setColour(juce::Colour(0xff030304));
         g.fillRoundedRectangle(L::OLED.expanded(5.0f, 4.0f), 2.5f);
-        drawName(g, f.getX() + 34.0f, f.getBottom() - 38.0f);   /* (where the hardware prints its own name) */
+        {   /* the name where the hardware prints its own: the drawn wordmark (tools/logo.py), printed under the glass */
+            const auto logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+            const float top = L::OLED.getBottom() + 8.0f, h = juce::jmin(58.0f, f.getBottom() - top - 8.0f);
+            const float w = h * (float)logo.getWidth() / (float)logo.getHeight();
+            if (logo.isValid())
+                g.drawImage(logo, juce::Rectangle<float>(w, h).withCentre({f.getX() + 22.0f + w * 0.5f, (top + f.getBottom() - 4.0f) * 0.5f}),
+                            juce::RectanglePlacement::stretchToFit);
+            else
+                drawName(g, f.getX() + 34.0f, f.getBottom() - 38.0f);
+        }
         glassSheen(g, f, f);
     }
     /* the back panel's sockets, printed along the top edge (as the hardware prints them) */
