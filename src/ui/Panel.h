@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
-/* The panel, 1600 x 800 units, drawn as the real thing (Render.h, from HERZRASEN): matte black powder-coated steel,
+/* The panel, 1290 x 1056 units (the hardware's 215 x 176 mm), drawn as the real thing (Render.h, from HERZRASEN): matte black powder-coated steel,
  * the pixel display behind its glass, eight data encoders, black rubber keys, sixteen trig keys whose numbers glow
  * tomato orange. The static parts are one picture, made again only when the size changes; the controls are components.
  *
@@ -20,7 +20,7 @@ namespace dgui
 class Panel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1600, H = 800;
+    static constexpr int W = 1290, H = 1056;   /* (215 x 176: the hardware's shape) */
     explicit Panel(DgProcessor &);
     ~Panel() override;
     void paint(juce::Graphics &) override;

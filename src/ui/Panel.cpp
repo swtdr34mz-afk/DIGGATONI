@@ -58,17 +58,19 @@ void sub(juce::Graphics &g, const juce::String &s, float cx, float cy, float w =
    on the right, the mode keys and the transport under the screen, the sixteen trig keys along the bottom */
 namespace L
 {
-const juce::Rectangle<float> SCREEN(210.0f, 74.0f, 520.0f, 268.0f), OLED(290.0f, 100.0f, 360.0f, 180.0f);
-const float ENC_X[4] = {845.0f, 962.0f, 1079.0f, 1196.0f}, ENC_Y[2] = {140.0f, 258.0f};
-const float PAGE_X[6] = {840.0f, 912.0f, 984.0f, 1056.0f, 1128.0f, 1200.0f};
-constexpr float PAGE_Y = 392.0f;
-const float MODE_X[5] = {262.0f, 352.0f, 442.0f, 532.0f, 622.0f};
-constexpr float MODE_Y = 404.0f, TR_Y = 532.0f;
-const float TR_X[3] = {262.0f, 352.0f, 442.0f};
-constexpr float NAV_X = 1450.0f;
-inline float stepX(int i) { return 136.0f + 83.0f * (float)i; }
-constexpr float STEP_Y = 680.0f;
-const juce::Point<float> PAGE_KEY(1500.0f, 680.0f);
+/* the Digitone II's shape (215 x 176 mm): the screen top left with LEVEL/DATA beside it, the encoders right of it, the
+   menu keys under the screen, the page keys under the encoders, the mode keys and the transport on the left, the
+   arrows and the note keys on the right, the sixteen trig keys along the bottom */
+const juce::Rectangle<float> SCREEN(196.0f, 70.0f, 470.0f, 262.0f), OLED(256.0f, 96.0f, 350.0f, 175.0f);
+const float ENC_X[4] = {770.0f, 885.0f, 1000.0f, 1115.0f}, ENC_Y[2] = {140.0f, 262.0f};
+const float PAGE_X[6] = {770.0f, 839.0f, 908.0f, 977.0f, 1046.0f, 1115.0f};
+constexpr float ROW2 = 418.0f, ROW3 = 540.0f, ROW4 = 662.0f;
+const float MENU_X[6] = {236.0f, 320.0f, 404.0f, 488.0f, 572.0f, 656.0f};
+const float LEFT_X[4] = {236.0f, 320.0f, 404.0f, 488.0f};
+constexpr float NAV_X = 1000.0f;
+inline float stepX(int i) { return 104.0f + 72.0f * (float)i; }
+constexpr float STEP_Y = 820.0f;
+const juce::Point<float> PAGE_KEY(1196.0f, 540.0f), LEVEL(104.0f, 262.0f), VOLUME(104.0f, 120.0f), FUNC_KEY(104.0f, 662.0f);
 } // namespace L
 /* the name in the glass: DIGGATONI in a wide bold face, a rigatoni drawn in light beside it (its ridges, its open end) */
 void drawName(juce::Graphics &g, float x, float cy)
@@ -384,7 +386,7 @@ struct Panel::StepKey : juce::Component
     Panel &panel;
     int i;
     uint32_t seed;
-    float w = 70.0f, h = 64.0f;
+    float w = 62.0f, h = 62.0f;
     juce::Image cache;
     float cacheScale = 0.0f, cacheLit = -1.0f;
     /* what it shows: 0 off, 1 trig, 2 trigless lock; the playhead; locks; latched */
@@ -733,8 +735,8 @@ Panel::~Panel() { stopTimer(); }
 void Panel::build()
 {
     uint32_t sd = 101;
-    knobs.push_back(add<Knob>(*this, gidx(G_VOLUME), 108.0f, 132.0f, 46.0f, sd++));
-    knobs.push_back(add<Knob>(*this, pidx(0, TP_V0 + VP_VOL), L::NAV_X, 140.0f, 42.0f, sd++));   /* TRACK LEVEL: the selected track's */
+    knobs.push_back(add<Knob>(*this, gidx(G_VOLUME), L::VOLUME.x, L::VOLUME.y, 46.0f, sd++));
+    knobs.push_back(add<Knob>(*this, pidx(0, TP_V0 + VP_VOL), L::LEVEL.x, L::LEVEL.y, 62.0f, sd++));   /* LEVEL/DATA: the selected track's level */
     for (int k = 0; k < 8; ++k)
         encoders.push_back(add<Encoder>(*this, k, L::ENC_X[k % 4], L::ENC_Y[k / 4], 58.0f, sd++));
     display = add<Display>(*this);
@@ -743,16 +745,27 @@ void Panel::build()
         keys.push_back(k);
         return k;
     };
-    /* FUNC */
+    const float KW = 66.0f, KH = 44.0f;
+    /* the menu keys under the screen: PRESET/KIT, SETTINGS, VOICE SETUP, TEMPO, NO, YES */
     {
-        auto *k = key(108.0f, L::MODE_Y, 66.0f, 46.0f, "FUNC");
-        k->grey = true;
-        k->lit = [this] { return funcLatch ? 1.0f : 0.0f; };
-        k->onDown = [this](const juce::ModifierKeys &) { funcLatch = !funcLatch; };
-    }
-    {   /* TAP TEMPO */
-        auto *k = key(108.0f, L::TR_Y, 50.0f, 40.0f, "", 6);
-        k->onDown = [this](const juce::ModifierKeys &) {
+        auto *k = key(L::MENU_X[0], L::ROW2, KW, KH, "PRESET");
+        k->onDown = [this](const juce::ModifierKeys &) { message("PRESET / KIT", "NEXT UPDATE"); };
+        auto *st = key(L::MENU_X[1], L::ROW2, KW, KH, "SETUP");
+        st->onDown = [this](const juce::ModifierKeys &) { message("DIGGATONI", "MIDI CH N = TRACK N"); };
+        auto *vo = key(L::MENU_X[2], L::ROW2, KW, KH, "VOICE");
+        vo->onDown = [this](const juce::ModifierKeys &) {
+            auto *p = proc.param(pidx(sel(), TP_POLY));
+            swtd::gestureTouch(this, p);
+            p->setValueNotifyingHost(p->get() > 0.5f ? 0.0f : 1.0f);
+            message("VOICES T" + juce::String(sel() + 1), p->get() > 0.5f ? "POLY (16)" : "MONO");
+        };
+        auto *te = key(L::MENU_X[3], L::ROW2, KW, KH, "TEMPO");
+        te->onDown = [this](const juce::ModifierKeys &m) {
+            if (!func(m)) {
+                message("TEMPO", juce::String(proc.bpmNow.load(), 1) + " BPM");
+                return;
+            }
+            funcLatch = false;   /* FUNC + TEMPO: tap */
             const auto now = juce::Time::getMillisecondCounterHiRes();
             if (tapLast > 0.0 && now - tapLast < 2000.0) {
                 const double bpm = juce::jlimit(30.0, 300.0, 60000.0 / (now - tapLast));
@@ -763,44 +776,15 @@ void Panel::build()
             }
             tapLast = now;
         };
+        auto *no = key(L::MENU_X[4], L::ROW2, KW, KH, "NO");
+        no->onDown = [this](const juce::ModifierKeys &) { heldStep = -1; mode = M_GRID; funcLatch = false; };
+        auto *yes = key(L::MENU_X[5], L::ROW2, KW, KH, "YES");
+        yes->onDown = [this](const juce::ModifierKeys &) { proc.audition(sel(), (int)std::lround(proc.param(pidx(sel(), TP_T_NOTE))->get() * 127.0f) + octave * 12); };
     }
-    /* the mode keys under the screen: TRK, MUTE, KEYB latch; RTRG, FILL while held */
-    const char *const MK[5] = {"TRK", "MUTE", "KEYB", "RTRG", "FILL"};
-    for (int i = 0; i < 5; ++i) {
-        auto *k = key(L::MODE_X[i], L::MODE_Y, 66.0f, 46.0f, MK[i]);
-        if (i < 3) {
-            const Mode m = i == 0 ? M_TRK : (i == 1 ? M_MUTE : M_KEYB);
-            k->lit = [this, m] { return mode == m ? 1.0f : 0.0f; };
-            k->onDown = [this, m](const juce::ModifierKeys &) {
-                mode = mode == m ? M_GRID : m;
-                heldStep = -1;
-            };
-        } else if (i == 3) {
-            k->lit = [this] { return rtrg ? 1.0f : 0.0f; };
-            k->onDown = [this](const juce::ModifierKeys &) { rtrg = !rtrg; message("RETRIG", rtrg ? "TRIG KEYS PLAY RETRIGS" : "OFF"); };
-        } else {
-            k->lit = [this] { return proc.engine().fill.load() ? 1.0f : 0.0f; };
-            k->onDown = [this](const juce::ModifierKeys &) { proc.engine().fill.store(true); };
-            k->onUp = [this] { proc.engine().fill.store(false); };
-        }
-    }
-    {   /* SETUP: the gear */
-        auto *k = key(712.0f, L::MODE_Y, 50.0f, 40.0f, "", 7);
-        k->onDown = [this](const juce::ModifierKeys &) { message("DIGGATONI", "MIDI CH N = TRACK N"); };
-    }
-    /* the transport: REC, PLAY, STOP (FUNC: copy, clear, paste) */
-    for (int i = 0; i < 3; ++i) {
-        auto *k = key(L::TR_X[i], L::TR_Y, 66.0f, 46.0f, "", 1 + i);
-        k->lit = [this, i] {
-            if (i == 1) return proc.ownPlay.load() || proc.hostPlaying.load() ? 1.0f : 0.0f;
-            return 0.0f;
-        };
-        k->onDown = [this, i](const juce::ModifierKeys &m) { transport(i, m); };
-    }
-    /* the page keys */
+    /* the page keys under the encoders */
     const char *const PK[6] = {"TRIG", "SYN", "FLTR", "AMP", "FX", "MOD"};
     for (int i = 0; i < 6; ++i) {
-        auto *k = key(L::PAGE_X[i], L::PAGE_Y, 60.0f, 42.0f, PK[i]);
+        auto *k = key(L::PAGE_X[i], L::ROW2, 60.0f, KH, PK[i]);
         k->lit = [this, i] {
             static const int FIRST[7] = {P_TRIG, P_SYN1, P_FLTR1, P_AMP, P_FX, P_MOD1, NPAGE};
             if (i == 4) return page == P_FX || (page >= P_DLY && page <= P_CHR) ? 1.0f : 0.0f;
@@ -809,40 +793,74 @@ void Panel::build()
         };
         k->onDown = [this, i](const juce::ModifierKeys &m) { pageKey(i, m); };
     }
-    /* the navigation: PTN, BANK, NO, YES and the arrows */
+    /* the left block: TRK, PTN, SONG, KEYBOARD over REC, PLAY, STOP; FUNC at the bottom left */
     {
-        auto *k = key(L::NAV_X - 72.0f, 258.0f, 60.0f, 42.0f, "PTN");
-        k->onDown = [this](const juce::ModifierKeys &) {
+        auto *k = key(L::LEFT_X[0], L::ROW3, KW, KH, "TRK");
+        k->lit = [this] { return mode == M_TRK ? 1.0f : (mode == M_MUTE ? 0.5f : 0.0f); };
+        k->onDown = [this](const juce::ModifierKeys &m) {
+            const Mode want = func(m) ? M_MUTE : M_TRK;   /* FUNC + TRK: MUTE */
+            funcLatch = false;
+            mode = mode == want ? M_GRID : want;
+            heldStep = -1;
+        };
+        auto *pt = key(L::LEFT_X[1], L::ROW3, KW, KH, "PTN");
+        pt->onDown = [this](const juce::ModifierKeys &) {
             auto &e = proc.engine();
             const int n = (e.patIndex.load() + 1) % NPAT;
             e.patIndex.store(n);
             message("PATTERN", juce::String("A") + juce::String(n + 1).paddedLeft('0', 2));
         };
-        auto *b = key(L::NAV_X + 72.0f, 258.0f, 60.0f, 42.0f, "BANK");
-        b->onDown = [this](const juce::ModifierKeys &) { message("BANK A", "16 PATTERNS"); };
-        auto *no = key(L::NAV_X - 72.0f, L::PAGE_Y, 60.0f, 42.0f, "NO");
-        no->onDown = [this](const juce::ModifierKeys &) { heldStep = -1; mode = M_GRID; funcLatch = false; };
-        auto *yes = key(L::NAV_X + 72.0f, L::PAGE_Y, 60.0f, 42.0f, "YES");
-        yes->onDown = [this](const juce::ModifierKeys &) { proc.audition(sel(), (int)std::lround(proc.param(pidx(sel(), TP_T_NOTE))->get() * 127.0f) + octave * 12); };
-        const float ax[4] = {L::NAV_X, L::NAV_X, L::NAV_X - 70.0f, L::NAV_X + 70.0f}, ay[4] = {472.0f, 532.0f, 532.0f, 532.0f};
+        auto *so = key(L::LEFT_X[2], L::ROW3, KW, KH, "SONG");
+        so->onDown = [this](const juce::ModifierKeys &) { message("SONG", "NEXT UPDATE"); };
+        auto *kb = key(L::LEFT_X[3], L::ROW3, KW, KH, "KEYB");
+        kb->lit = [this] { return mode == M_KEYB ? 1.0f : 0.0f; };
+        kb->onDown = [this](const juce::ModifierKeys &) { mode = mode == M_KEYB ? M_GRID : M_KEYB; heldStep = -1; };
+        for (int i = 0; i < 3; ++i) {   /* REC, PLAY, STOP (FUNC: copy, clear, paste) */
+            auto *t = key(L::LEFT_X[i], L::ROW4, KW, KH, "", 1 + i);
+            t->lit = [this, i] { return i == 1 && (proc.ownPlay.load() || proc.hostPlaying.load()) ? 1.0f : 0.0f; };
+            t->onDown = [this, i](const juce::ModifierKeys &m) { transport(i, m); };
+        }
+        auto *f = key(L::FUNC_KEY.x, L::FUNC_KEY.y, 70.0f, 48.0f, "FUNC");
+        f->grey = true;
+        f->lit = [this] { return funcLatch ? 1.0f : 0.0f; };
+        f->onDown = [this](const juce::ModifierKeys &) { funcLatch = !funcLatch; };
+    }
+    /* the right block: the arrows, PAGE with its LEDs, ARP, - and +, NOTE EDIT */
+    {
+        const float ax[4] = {L::NAV_X, L::NAV_X, L::NAV_X - 72.0f, L::NAV_X + 72.0f}, ay[4] = {L::ROW3 - 6.0f, L::ROW3 + 52.0f, L::ROW3 + 52.0f, L::ROW3 + 52.0f};
         const char *const AR[4] = {"^", "v", "<", ">"};
         for (int i = 0; i < 4; ++i) {
-            auto *a = key(ax[i], ay[i], 56.0f, 40.0f, AR[i]);
+            auto *a = key(ax[i], ay[i], 58.0f, 40.0f, AR[i]);
             a->onDown = [this, i](const juce::ModifierKeys &) { arrow(i); };
         }
-    }
-    /* PAGE: the step page (1:4 .. 4:4) */
-    {
-        auto *k = key(L::PAGE_KEY.x, L::PAGE_KEY.y, 64.0f, 52.0f, "PAGE");
-        k->onDown = [this](const juce::ModifierKeys &m) {
+        auto *pg = key(L::PAGE_KEY.x, L::PAGE_KEY.y, 64.0f, 46.0f, "PAGE");
+        pg->lit = [this] { return proc.engine().fill.load() ? 1.0f : 0.0f; };
+        pg->onDown = [this](const juce::ModifierKeys &m) {
             auto &ts = proc.engine().pat[proc.engine().patIndex.load()].t[sel()];
             if (func(m)) {   /* FUNC + PAGE: the track's length 16 / 32 / 48 / 64 */
                 ts.length = (uint8_t)(ts.length >= 64 ? 16 : ((ts.length + 16) / 16) * 16);
                 message("LENGTH", juce::String(ts.length) + " STEPS");
                 funcLatch = false;
-            } else
+            } else if (proc.ownPlay.load() || proc.hostPlaying.load())
+                proc.engine().fill.store(true);   /* playing: FILL while held */
+            else
                 stepPage = (stepPage + 1) % juce::jmax(1, (ts.length + 15) / 16);
         };
+        pg->onUp = [this] { proc.engine().fill.store(false); };
+        auto *ar = key(L::NAV_X - 72.0f, L::ROW4 + 40.0f, 58.0f, 40.0f, "ARP");
+        ar->onDown = [this](const juce::ModifierKeys &) { message("ARPEGGIATOR", "NEXT UPDATE"); };
+        for (int i = 0; i < 2; ++i) {   /* - and +: the track's note (FUNC: an octave) */
+            auto *t = key(L::NAV_X + (float)i * 72.0f, L::ROW4 + 40.0f, 58.0f, 40.0f, i == 0 ? "-" : "+");
+            t->onDown = [this, i](const juce::ModifierKeys &m) {
+                auto *p = proc.param(pidx(sel(), TP_T_NOTE));
+                const int st = func(m) ? 12 : 1;
+                swtd::gestureTouch(this, p);
+                p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, p->get() + (float)(i == 0 ? -st : st) / 127.0f));
+                message("TRANSPOSE T" + juce::String(sel() + 1), juce::MidiMessage::getMidiNoteName((int)std::lround(p->get() * 127.0f), true, true, 4));
+            };
+        }
+        auto *ne = key(L::PAGE_KEY.x, L::ROW4 + 40.0f, 64.0f, 40.0f, "NOTE");
+        ne->onDown = [this](const juce::ModifierKeys &) { message("NOTE EDIT", "HOLD A TRIG + ARROWS"); };
     }
     for (int i = 0; i < 16; ++i)
         steps.push_back(add<StepKey>(*this, i, sd++));
@@ -1151,7 +1169,7 @@ void Panel::poll()
     for (auto *k : keys)
         k->update();
     display->repaint();
-    repaint(juce::Rectangle<int>(1440, 610, 120, 30));   /* (the page LEDs) */
+    repaint(juce::Rectangle<int>((int)L::PAGE_KEY.x - 60, (int)L::ROW3 - 62, 120, 26));   /* (the page LEDs) */
 }
 
 juce::Image Panel::makeBackground(float sc)
@@ -1174,7 +1192,7 @@ juce::Image Panel::makeBackground(float sc)
             else if (auto *kn = dynamic_cast<Knob *>(c)) foot(juce::Rectangle<float>(kn->d, kn->d).withCentre(ctr), kn->d * 0.5f);
         }
     }
-    dfui::addFingerprints(img, sc, {{1250, 470}, {300, 640}, {980, 560}, {1440, 300}, {600, 470}, {160, 700}}, 2121u);
+    dfui::addFingerprints(img, sc, {{1000, 470}, {300, 600}, {800, 600}, {1150, 300}, {500, 480}, {160, 720}}, 2121u);
     juce::Graphics g(img);
     g.addTransform(juce::AffineTransform::scale(sc));
     {   /* the screen's frame: a black glass bezel set into the panel */
@@ -1205,39 +1223,38 @@ juce::Image Panel::makeBackground(float sc)
         g.drawRoundedRectangle(f.reduced(1.2f), 9.0f, 0.7f);
         g.setColour(juce::Colour(0xff030304));
         g.fillRoundedRectangle(L::OLED.expanded(5.0f, 4.0f), 2.5f);
-        text(g, "16 Track FM Groovebox", f.getCentreX(), f.getY() + 13.0f, 8.5f, PRINT_W, false, 300.0f);
-        drawName(g, f.getX() + 40.0f, f.getBottom() - 34.0f);
-        text(g, "4 machines  /  16 voices a track", f.getRight() - 120.0f, f.getBottom() - 34.0f, 8.0f, MINT, false, 200.0f);
+        text(g, "4 machines  /  16 voices a track", f.getCentreX(), f.getBottom() - 30.0f, 8.0f, MINT, false, 300.0f);
         glassSheen(g, f, f);
     }
     /* the back panel's sockets, printed along the top edge */
-    const char *const JACK[9] = {"Headphones", "Main Out L", "Main Out R", "Input L", "Input R", "MIDI In", "MIDI Out", "USB", "Power"};
-    const float JX[9] = {170.0f, 260.0f, 350.0f, 440.0f, 530.0f, 860.0f, 950.0f, 1180.0f, 1400.0f};
-    for (int i = 0; i < 9; ++i) text(g, JACK[i], JX[i], 22.0f, 8.0f, MINT, true, 80.0f);
-    text(g, "Main Volume", 108.0f, 177.0f, 9.5f, PRINT_W);
-    text(g, "Track Level", L::NAV_X, 183.0f, 9.5f, PRINT_W);
-    sub(g, "Lock Steps", 108.0f, L::MODE_Y + 37.0f);
-    sub(g, "Tap Tempo", 108.0f, L::TR_Y + 35.0f);
-    const char *const MS[5] = {"Select", "Solo", "Octave", "Rate", "Cue"};
-    for (int i = 0; i < 5; ++i) sub(g, MS[i], L::MODE_X[i], L::MODE_Y + 37.0f, 80.0f);
-    sub(g, "Setup", 712.0f, L::MODE_Y + 37.0f);
+    const char *const JACK[8] = {"Power", "USB", "MIDI Thru", "MIDI Out", "MIDI In", "Input L/R", "Main Out L/R", "Headphones"};
+    const float JX[8] = {150.0f, 260.0f, 380.0f, 470.0f, 560.0f, 760.0f, 920.0f, 1100.0f};
+    for (int i = 0; i < 8; ++i) text(g, JACK[i], JX[i], 22.0f, 8.0f, MINT, true, 100.0f);
+    text(g, "Main Volume", L::VOLUME.x, L::VOLUME.y + 44.0f, 9.5f, PRINT_W);
+    text(g, "Level / Data", L::LEVEL.x, L::LEVEL.y + 54.0f, 9.5f, PRINT_W);
+    const char *const MS[6] = {"Perform Kit", "Save Proj", "Unison", "Tap Tempo", "Reload", "Save Ptn"};
+    for (int i = 0; i < 6; ++i) sub(g, MS[i], L::MENU_X[i], L::ROW2 + 36.0f, 80.0f);
+    const char *const PS[6] = {"Quantize", "Machine", "Filter", "Voices", "Send FX", "Mixer"};
+    for (int i = 0; i < 6; ++i) sub(g, PS[i], L::PAGE_X[i], L::ROW2 + 36.0f, 66.0f);
+    const char *const LS[4] = {"Mute", "Bank", "Edit", "Setup"};
+    for (int i = 0; i < 4; ++i) sub(g, LS[i], L::LEFT_X[i], L::ROW3 + 36.0f, 80.0f);
     const char *const TS[3] = {"Copy", "Clear", "Paste"};
-    for (int i = 0; i < 3; ++i) sub(g, TS[i], L::TR_X[i], L::TR_Y + 37.0f, 80.0f);
-    const char *const PS[6] = {"Accent", "Machine", "Filter", "Voices", "Send FX", "Comp"};
-    for (int i = 0; i < 6; ++i) sub(g, PS[i], L::PAGE_X[i], L::PAGE_Y + 35.0f, 70.0f);
-    sub(g, "Chain", L::NAV_X - 72.0f, 258.0f + 35.0f, 70.0f);
-    sub(g, "Song", L::NAV_X + 72.0f, 258.0f + 35.0f, 70.0f);
-    sub(g, "Note / Octave", L::NAV_X, 568.0f, 140.0f);
-    sub(g, "Length", L::PAGE_KEY.x, L::PAGE_KEY.y + 42.0f, 70.0f);
+    for (int i = 0; i < 3; ++i) sub(g, TS[i], L::LEFT_X[i], L::ROW4 + 36.0f, 80.0f);
+    sub(g, "Length", L::PAGE_KEY.x, L::PAGE_KEY.y + 37.0f, 70.0f);
+    sub(g, "Octave", L::NAV_X + 36.0f, L::ROW4 + 76.0f, 120.0f);
+    sub(g, "On / Off", L::NAV_X - 72.0f, L::ROW4 + 76.0f, 80.0f);
     for (int k = 0; k < 8; ++k) text(g, juce::String::charToString((juce::juce_wchar)('A' + k)), L::ENC_X[k % 4], L::ENC_Y[k / 4] + 47.0f, 9.5f, PRINT_W);
-    /* the trig keys' keyboard (KEYB): the notes under them */
+    /* the trig keys' keyboard (KEYBOARD): the notes under them */
     static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    for (int i = 0; i < 16; ++i) text(g, NN[i % 12], L::stepX(i), L::STEP_Y + 50.0f, 8.0f, MINT, true, 60.0f);
-    for (int i = 0; i < 4; ++i) text(g, juce::String(i + 1) + ":4", 1458.0f + 28.0f * (float)i, 606.0f, 7.5f, PRINT_W, true, 30.0f);
+    for (int i = 0; i < 16; ++i) text(g, NN[i % 12], L::stepX(i), L::STEP_Y + 48.0f, 8.0f, MINT, true, 50.0f);
+    for (int i = 0; i < 4; ++i) text(g, juce::String(i + 1) + ":4", L::PAGE_KEY.x - 42.0f + 28.0f * (float)i, L::ROW3 - 64.0f, 7.5f, PRINT_W, true, 30.0f);
+    /* the name along the bottom, the rigatoni beside it */
+    drawName(g, 70.0f, 940.0f);
+    text(g, "16 Track FM Groovebox", 520.0f, 940.0f, 9.0f, MINT, true, 260.0f);
     {   /* the maker's logo, above the encoders */
         const auto tag = juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
         if (tag.isValid()) {
-            const auto r = juce::Rectangle<float>(200.0f, 200.0f * (float)tag.getHeight() / (float)tag.getWidth()).withCentre({(L::ENC_X[0] + L::ENC_X[3]) * 0.5f, 64.0f});
+            const auto r = juce::Rectangle<float>(200.0f, 200.0f * (float)tag.getHeight() / (float)tag.getWidth()).withCentre({1050.0f, 940.0f});
             g.setOpacity(0.92f);
             g.drawImage(tag, r, juce::RectanglePlacement::centred);
             g.setOpacity(1.0f);
@@ -1257,7 +1274,7 @@ juce::Image Panel::makeBackground(float sc)
             g.fillEllipse(q.x, q.y, sz, sz * (0.65f + 0.35f * dr.nextFloat()));
         }
     }
-    dfui::drawScratches(g, juce::Rectangle<float>(40, 300, 1500, 460), 4, 37u, false);
+    dfui::drawScratches(g, juce::Rectangle<float>(40, 360, 1200, 560), 4, 37u, false);
     for (int i = 0; i < 4; ++i) {
         const float x = i & 1 ? (float)W - 26.0f : 26.0f, y = i & 2 ? (float)H - 26.0f : 26.0f;
         g.setColour(juce::Colour(0x50000000));
@@ -1283,7 +1300,7 @@ void Panel::paint(juce::Graphics &g)
     const int now = proc.engine().stepNow[sel()].load();
     const int playPage = now >= 0 ? now / 16 : -1;
     for (int i = 0; i < 4; ++i) {
-        const auto r = juce::Rectangle<float>(7.0f, 7.0f).withCentre({1458.0f + 28.0f * (float)i, 620.0f});
+        const auto r = juce::Rectangle<float>(7.0f, 7.0f).withCentre({L::PAGE_KEY.x - 42.0f + 28.0f * (float)i, L::ROW3 - 50.0f});
         const bool on = i == stepPage || i == playPage;
         const juce::Colour c = i < pages ? GLOW : GLOW.withMultipliedBrightness(0.3f);
         g.setColour(juce::Colour(0xff1a0c08));

@@ -6,7 +6,7 @@
 
 namespace dgui
 {
-juce::Rectangle<float> Bar::box(int b) const { return {b == 0 ? 1486.0f : 1540.0f, 7.0f, 46.0f, (float)H - 14.0f}; }
+juce::Rectangle<float> Bar::box(int b) const { return {(float)Panel::W - (b == 0 ? 112.0f : 58.0f), 7.0f, 46.0f, (float)H - 14.0f}; }
 
 void Bar::paint(juce::Graphics &g)
 {
@@ -19,11 +19,11 @@ void Bar::paint(juce::Graphics &g)
     g.drawText("DIGGATONI", juce::Rectangle<float>(18.0f, 0.0f, 300.0f, (float)H), juce::Justification::centredLeft);
     g.setColour(juce::Colour(0xff9a8e80));
     g.setFont(font(13.0f, false));
-    g.drawText("right-click a trig key: lock it  /  TRK + trig key: a track  /  MIDI channel n plays track n",
-               juce::Rectangle<float>(170.0f, 0.0f, 900.0f, (float)H), juce::Justification::centredLeft);
+    g.drawFittedText("right-click a trig key: lock it  /  TRK + trig key: a track  /  MIDI channel n = track n",
+                     juce::Rectangle<float>(160.0f, 0.0f, 760.0f, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
     g.setColour(juce::Colour(0xffd8cfc2));
     g.setFont(font(15.0f, true));
-    g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
+    g.drawText("SIZE", juce::Rectangle<float>((float)Panel::W - 190.0f, 0, 66, (float)H), juce::Justification::centredRight);
     for (int b = 0; b < 2; ++b) {
         auto r = box(b);
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3530), r.getX(), r.getY(), juce::Colour(0xff26221e), r.getX(), r.getBottom(), false));
@@ -90,7 +90,7 @@ void DgEditor::resized()
     if (zoom)
         zoom->resized();
     /* Ko-fi: on the bar, between the hint and SIZE, as tall as the A- / A+ keys */
-    kofi.setBounds(juce::Rectangle<float>(1388.0f * s, 8.0f * s, 30.0f * s, 30.0f * s).toNearestInt());
+    kofi.setBounds(juce::Rectangle<float>(((float)dgui::Panel::W - 190.0f + 920.0f) * 0.5f * s - 15.0f * s, 8.0f * s, 30.0f * s, 30.0f * s).toNearestInt());   /* (mid-way between the hint and SIZE) */
     if (!sized)
         return;
     proc.uiScale.store(s);

@@ -26,7 +26,7 @@
   - Lokal bauen: JUCE 8.0.15 nach /tmp/juce, `cmake -S . -B build -G Ninja -DDG_JUCE_DIR=/tmp/juce -DDG_LOCAL_TEST=ON` (braucht libxrandr/xinerama/xcursor/asound-dev).
 
 ## Stand (21.12.2026, Panel v1)
-- `src/ui/Panel.*`: DN2-Layout im HERZRASEN-Look (Teile aus HERZRASEN: Knob, Encoder, Key, StepKey, Display, Glas,
+- `src/ui/Panel.*`: DN2-Format 1290 x 1056 (= 215 x 176 mm, Toms Wunsch "viereckig wie der echte"), Tasten wie im DN2-Handbuch 3.1 (PRESET, SETUP, VOICE, TEMPO, NO, YES, TRK, PTN, SONG, KEYB, REC/PLAY/STOP, FUNC, Pfeile, PAGE, ARP, -/+, NOTE, LEVEL/DATA), HERZRASEN-Look (Teile aus HERZRASEN: Knob, Encoder, Key, StepKey, Display, Glas,
   Hintergrund; Render/Art unverändert kopiert), eine Leuchtfarbe Tomatenorange (GLOW 0xffff6a2c), Rigatoni im Glas.
   Seiten TRIG, SYN1-4, FLTR1-2, AMP, FX, LFO1-3, FUNC+FX: DELAY/REVERB/CHORUS, FUNC+MOD: COMP. TRK/MUTE/KEYB rasten ein,
   RTRG, FILL, Trig-Key klicken = Trig, Rechtsklick/lang = Lock-Step (Encoder schreiben Locks, Pfeile Note/Micro),
