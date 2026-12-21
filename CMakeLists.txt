@@ -84,6 +84,7 @@ set(DG_SOURCES
     dsp/rift/Fascia.cpp
     dsp/rift/Silt.cpp
     dsp/rift/Ligature.cpp
+    dsp/rift/Organ.cpp
     dsp/Params.cpp)
 target_sources(Diggatoni PRIVATE ${DG_SOURCES})
 target_include_directories(Diggatoni PRIVATE dsp src)
@@ -118,4 +119,4 @@ if(DG_SNAPSHOT)
 endif()
 
 # RIFT's engines follow its float32 contract operation for operation: no fused multiply-adds
-set_source_files_properties(dsp/rift/Fascia.cpp dsp/rift/Silt.cpp dsp/rift/Ligature.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>")
+set_source_files_properties(dsp/rift/Fascia.cpp dsp/rift/Silt.cpp dsp/rift/Ligature.cpp dsp/rift/Organ.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>")

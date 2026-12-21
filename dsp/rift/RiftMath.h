@@ -105,6 +105,18 @@ inline float oexp2f(float x)
 inline float oexpf(float x) { return oexp2f(x * F(1.44269504088896)); }
 inline float oclampf(float x, float lo, float hi) { return (x > lo && x < hi) ? x : (x > lo ? hi : lo); }
 inline const float ODT = 1.0f / 48000.0f;
+/* organ/live.py's sqrt: a seed from the bits, three Newton steps with FASCIA's recip */
+inline float osqrtf(float x)
+{
+    if (x <= 0.0f) return 0.0f;
+    uint32_t u;
+    std::memcpy(&u, &x, 4);
+    const uint32_t yb = 0x1FBD1DF5u + (u >> 1);
+    float y;
+    std::memcpy(&y, &yb, 4);
+    for (int i = 0; i < 3; ++i) y = F(0.5) * (y + x * recip(y));
+    return y;
+}
 inline float noteHz(float n) { return F(440.0) * oexp2f((n - F(69.0)) * (1.0f / 12.0f)); }
 /* organ/live.py's sine: a turn's range reduction, then an odd polynomial on a quarter */
 inline float sinHalf(float x)

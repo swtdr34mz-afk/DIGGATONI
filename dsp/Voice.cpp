@@ -71,7 +71,7 @@ float morph(float pos, float p, float dp)
 }
 } // namespace
 
-const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT", "LIGATURE"};
+const char *const MACH_NAME[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT", "LIGATURE", "ORGAN"};
 const char *const FMACH_NAME[NFMACH] = {"MULTI-MODE", "LOWPASS 4", "LEGACY LP/HP", "COMB-", "COMB+", "EQUALIZER"};
 
 const char *const SYN_KNOB[NMACH][32] = {
@@ -102,7 +102,11 @@ const char *const SYN_KNOB[NMACH][32] = {
     {"PATCH", "TUNE", "FINE", "LFO1", "LFO2", "VSNS", "DRIV", "LEVL",
      "S1A", "S1B", "S2A", "S2B", "S3A", "S3B", "S4A", "S4B",
      "S5A", "S5B", "S6A", "S6B", "S7A", "S7B", "S8A", "S8B",
-     "S9A", "S9B", "S10A", "S10B", "S11A", "S11B", "S12A", "S12B"}};
+     "S9A", "S9B", "S10A", "S10B", "S11A", "S11B", "S12A", "S12B"},
+    {"STOP", "R16", "R8", "R4", "R223", "R2", "R135", "R1",
+     "CHIFF", "SPCH", "SPRD", "AIR", "WIND", "TREM", "TRATE", "CELST",
+     "PERC", "PDEC", "MTUN", "KCLK", "MCHR", "MIXT", "ROTR", "RSPD",
+     "BRTH", "TURB", "BREK", "BDEP", "PRES", "BLOM", "EDGE", "PVEL"}};
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
@@ -127,7 +131,9 @@ const float SYN_DEF[NMACH][32] = {
     /* SILT: RIFT's init (page 4: each option's middle knob) */
     {42.0f / 127.0f, 66.0f / 127.0f, 53.0f / 127.0f, 70.0f / 127.0f, 43.0f / 127.0f, 55.0f / 127.0f, 28.0f / 127.0f, 74.0f / 127.0f, 60.0f / 127.0f, 64.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 10.0f / 127.0f, 40.0f / 127.0f, 10.0f / 127.0f, 20.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 20.0f / 127.0f, 30.0f / 127.0f, 64.0f / 127.0f, 40.0f / 127.0f, 10.0f / 127.0f, 0.0f / 127.0f, 15.0f / 127.0f, 6.0f / 127.0f, 15.0f / 127.0f, 15.0f / 127.0f, 12.0f / 127.0f, 47.0f / 127.0f, 15.0f / 127.0f, 64.0f / 127.0f},
     /* LIGATURE: RIFT's init (the INIT patch as made) */
-    {0.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 40.0f / 127.0f, 60.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 100.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f}};
+    {0.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 40.0f / 127.0f, 60.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 100.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f, 64.0f / 127.0f},
+    /* ORGAN: RIFT's init */
+    {38.0f / 127.0f, 0.0f / 127.0f, 110.0f / 127.0f, 70.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 50.0f / 127.0f, 40.0f / 127.0f, 25.0f / 127.0f, 30.0f / 127.0f, 0.0f / 127.0f, 60.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 40.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 30.0f / 127.0f, 0.0f / 127.0f, 70.0f / 127.0f, 0.0f / 127.0f, 64.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f, 0.0f / 127.0f}};
 
 const float RATIO_C[] = {0.25f, 0.5f, 0.75f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 const int NRATIO_C = (int)(sizeof(RATIO_C) / sizeof(RATIO_C[0]));
@@ -191,7 +197,12 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
         lig.init(0x6C696700u + 0x01000193u * ((seed & 15u) + 1u));
         lig.note(nt, std::min((float)(int)std::lround(v * 127.0f), 127.0f) * (1.0f / 127.0f));
     }
-    if (mach == M_FASCIA || mach == M_SILT || mach == M_LIGATURE) {
+    if (mach == M_ORGAN) {
+        org.clear();
+        orgTrig = true;
+        orgVel = (int)std::lround(std::clamp(v, 0.0f, 1.0f) * 127.0f);
+    }
+    if (mach == M_FASCIA || mach == M_SILT || mach == M_LIGATURE || mach == M_ORGAN) {
         fas.rest();
         if (mach == M_FASCIA) fas.noteOn(nt, v);
         for (float &x : fasBuf) x = 0.0f;
@@ -550,6 +561,10 @@ void Voice::riftBlock()
         siltOff = false;
     } else if (mach == M_LIGATURE)
         lig.block(q, fasBuf + 1);
+    else if (mach == M_ORGAN) {
+        org.block(q, orgTrig, note, orgVel, fasBuf + 1);
+        orgTrig = false;
+    }
     else
         fas.block(q, fasBuf + 1);
     fasPos -= (double)B;
@@ -577,6 +592,7 @@ float Voice::sourceTick()
     case M_FASCIA: return fascia();
     case M_SILT: return rift() * 1.2f;
     case M_LIGATURE: return rift() * 1.4f;
+    case M_ORGAN: return rift() * 1.4f;
     default: return fmTone();
     }
 }

@@ -19,11 +19,12 @@
 #include "rift/Fascia.h"
 #include "rift/Silt.h"
 #include "rift/Ligature.h"
+#include "rift/Organ.h"
 #include <memory>
 
 namespace td
 {
-enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_SILT, M_LIGATURE, NMACH };
+enum Machine { M_FMTONE, M_FMDRUM, M_WAVETONE, M_SWARMER, M_FASCIA, M_SILT, M_LIGATURE, M_ORGAN, NMACH };
 constexpr int NMACH_STOCK = 4;   /* the stock OS's machines; RIFT adds the rest (FASCIA ...) */
 inline bool riftMachine(int m) { return m >= NMACH_STOCK; }
 extern const char *const MACH_NAME[NMACH];
@@ -130,6 +131,9 @@ private:
     std::unique_ptr<rift::silt::Voice> silt;   /* RIFT's SILT (48 KB of lines: made once, in prepare) */
     bool siltOff = false;
     rift::ligature::Voice lig;
+    rift::organ::Voice org;
+    bool orgTrig = false;
+    int orgVel = 127;
     /* RIFT's FASCIA (48 kHz, blocks of 32), read at the host's rate */
     rift::fascia::Voice fas;
     float fasBuf[rift::fascia::BLOCK + 1] = {};

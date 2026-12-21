@@ -77,6 +77,8 @@ int main(int argc, char **argv)
          {48, 55}, 1.2f, 0.8f},
         {"ligature_dxbell", M_LIGATURE, FM_MULTI, {{0, 26.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {60, 67, 72}, 0.6f, 0.6f},
         {"ligature_benjoln", M_LIGATURE, FM_MULTI, {{0, 123.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {48}, 1.5f, 0.6f},
+        {"organ_flute", M_ORGAN, FM_MULTI, {{V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.4f}}, {60, 64, 67}, 1.0f, 0.5f},
+        {"organ_trumpet_rotor", M_ORGAN, FM_MULTI, {{0, 115.0f / 127}, {22, 0.6f}, {16, 0.5f}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.4f}}, {48, 55, 60}, 1.0f, 0.5f},
         {"silt_bow", M_SILT, FM_MULTI, {{V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {48, 55}, 1.2f, 0.6f},
         {"silt_membrane", M_SILT, FM_MULTI, {{24, 47.0f / 127}, {25, 6.0f / 127}, {6, 120.0f / 127}, {8, 120.0f / 127}, {26, 47.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {57, 64}, 0.8f, 0.6f},
         {"silt_fluid", M_SILT, FM_MULTI, {{24, 111.0f / 127}, {26, 47.0f / 127}, {V + VP_A_MODE, 1.0f}, {V + VP_A_REL, 0.5f}}, {50}, 1.5f, 0.6f},
