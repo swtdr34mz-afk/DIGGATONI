@@ -105,6 +105,20 @@ inline float oexp2f(float x)
 inline float oexpf(float x) { return oexp2f(x * F(1.44269504088896)); }
 inline float oclampf(float x, float lo, float hi) { return (x > lo && x < hi) ? x : (x > lo ? hi : lo); }
 inline const float ODT = 1.0f / 48000.0f;
+/* organ/live.py's generator: xorshift32 (13, 17, 5; a zero state reads as 0x2545F491), bipolar, and as 0..1 */
+inline uint32_t oxs32(uint32_t s)
+{
+    uint32_t x = s ? s : 0x2545F491u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return x;
+}
+inline float oxsBi(uint32_t &st)
+{
+    st = oxs32(st);
+    return (float)(int32_t)st * (float)(1.0 / 2147483648.0);
+}
 /* organ/live.py's sqrt: a seed from the bits, three Newton steps with FASCIA's recip */
 inline float osqrtf(float x)
 {
@@ -117,6 +131,17 @@ inline float osqrtf(float x)
     for (int i = 0; i < 3; ++i) y = F(0.5) * (y + x * recip(y));
     return y;
 }
+/* digidrum/live.py's leaves */
+inline float ddSat(float x)
+{
+    if (x >= 3.0f) return 1.0f;
+    if (x <= -3.0f) return -1.0f;
+    const float x2 = x * x;
+    return (x * (27.0f + x2)) * recip(27.0f + 9.0f * x2);
+}
+inline float ddDecay(float t) { return oexpf(0.0f - recip(t * 48000.0f)); }
+inline float ddT60(float t) { return oexpf(0.0f - F(6.9078) * recip(t * 48000.0f)); }
+inline float wrap1(float x) { return x >= 1.0f ? x - 1.0f : x; }
 inline float noteHz(float n) { return F(440.0) * oexp2f((n - F(69.0)) * (1.0f / 12.0f)); }
 /* organ/live.py's sine: a turn's range reduction, then an odd polynomial on a quarter */
 inline float sinHalf(float x)

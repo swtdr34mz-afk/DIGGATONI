@@ -11,7 +11,7 @@ const char *const WAVE_NAME[NWAV] = {"TRI", "SINE", "SQR", "SAW", "EXP", "RAMP",
 const char *const LMODE_NAME[NLMODE] = {"FREE", "TRIG", "HOLD", "ONE", "HALF"};
 namespace
 {
-const char *const MACH_CH[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT", "LIGATURE", "ORGAN"};
+const char *const MACH_CH[NMACH] = {"FM TONE", "FM DRUM", "WAVETONE", "SWARMER", "FASCIA", "SILT", "LIGATURE", "ORGAN", "CONTOUR", "SPALL", "STRATA"};
 const char *const FMACH_CH[NFMACH] = {"MULTI-MODE", "LOWPASS 4", "LEGACY LP/HP", "COMB-", "COMB+", "EQUALIZER"};
 const char *const ONOFF[2] = {"OFF", "ON"};
 const char *const OS_CH[2] = {"STOCK", "RIFT"};
@@ -193,6 +193,9 @@ std::string paramText(int p, float v, int machine)
             std::snprintf(t, sizeof t, "%g:%g", RATIO_AB[b / NRATIO_AB], RATIO_AB[b % NRATIO_AB]);
             return t;
         }
+        if (machine == M_CONTOUR && d.tp == 8) return rift::contour::surfName((int)std::lround(v * 127.0f));
+        if (machine == M_SPALL && (d.tp == 0 || d.tp == 10)) return rift::spall::ctlText(d.tp, (int)std::lround(v * 127.0f));
+        if (machine == M_STRATA && d.tp == 0) return rift::strata::matName((int)std::lround(v * 127.0f));
         if (machine == M_ORGAN && d.tp == 0) return rift::organ::stopName((int)std::lround(v * 127.0f));
         if (machine == M_LIGATURE && d.tp == 0) return rift::ligature::patchName((int)std::lround(v * 127.0f));
         if (machine == M_SILT && d.tp >= 24 && d.tp < 32) {
