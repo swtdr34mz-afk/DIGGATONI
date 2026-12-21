@@ -4,6 +4,7 @@
 #include "Render.h"
 #include "Art.h"
 #include "DotFont.h"
+#include "Font45.h"
 #include "BinaryData.h"
 #include "../SwtdGesture.h"
 #include <cmath>
@@ -741,31 +742,49 @@ struct Panel::Display : juce::Component
         const int X0 = 2 * x0, Y0 = 2 * y0, X1 = 2 * (x0 + w) - 1, Y1 = 2 * (y0 + h) - 1;
         for (auto [x, y] : {std::pair{X0, Y0}, {X1, Y0}, {X0, Y1}, {X1, Y1}}) hdot(x, y, 0);
     }
-    /* letters: bold (the labels and values: columns 2-1-2-1-2 dots wide, rows two high), thin (the titles: one dot
-       wide, two high) or small (one dot each way: two lines in one box) */
+    /* letters: the screen's own 5-row font (labels and values: each dot 2 x 2 fine dots; SMALL: 1 x 1, for two
+       lines in a box) or the thin title font (5 x 7, one fine dot wide, two high) */
     enum Style { BOLD, THIN, SMALL };
-    static int glyphAdv(Style st) { return st == BOLD ? 9 : 6; }
-    static int glyphH(Style st) { return st == SMALL ? 7 : 14; }
+    static int glyphH(Style st) { return st == BOLD ? 10 : st == SMALL ? 5 : 14; }
+    int textW(const juce::String &s, Style st) const
+    {
+        if (st == THIN) return s.length() * 6 - 1;
+        const int k = st == BOLD ? 2 : 1;
+        int w = 0;
+        for (int i = 0; i < s.length(); ++i) {
+            const auto *g = trui::glyph45((char)juce::CharacterFunctions::toUpperCase(s[i]));
+            w += ((g != nullptr ? g->w : 3) + 1) * k;
+        }
+        return juce::jmax(0, w - k);
+    }
     int strS(const juce::String &s0, int X, int Y, Style st, bool inv, int maxChars)
     {
-        static const int CX[5] = {0, 2, 3, 5, 6}, CW[5] = {2, 1, 2, 1, 2};
         const juce::String s = (st == THIN ? s0 : s0.toUpperCase()).substring(0, maxChars);
-        const int adv = glyphAdv(st), ry = st == SMALL ? 1 : 2;
         const uint8_t v = inv ? 0 : 255;
-        for (int i = 0; i < s.length(); ++i) {
-            int ch = (int)s[i];
-            const bool low = ch >= 'a' && ch <= 'z';
-            if (!low && (ch < 32 || ch > 95)) ch = '?';
-            const uint8_t *gl = low ? trui::DOTFONT_LOWER[ch - 'a'] : trui::DOTFONT[ch - 32];
-            for (int r = 0; r < 7; ++r)
-                for (int c = 0; c < 5; ++c)
-                    if ((gl[r] >> (4 - c)) & 1)
-                        for (int yy = 0; yy < ry; ++yy) {
-                            if (st == BOLD) for (int w = 0; w < CW[c]; ++w) hdot(X + i * adv + CX[c] + w, Y + r * ry + yy, v);
-                            else hdot(X + i * adv + c, Y + r * ry + yy, v);
-                        }
+        if (st == THIN) {
+            for (int i = 0; i < s.length(); ++i) {
+                int ch = (int)s[i];
+                const bool low = ch >= 'a' && ch <= 'z';
+                if (!low && (ch < 32 || ch > 95)) ch = '?';
+                const uint8_t *gl = low ? trui::DOTFONT_LOWER[ch - 'a'] : trui::DOTFONT[ch - 32];
+                for (int r = 0; r < 7; ++r)
+                    for (int c = 0; c < 5; ++c)
+                        if ((gl[r] >> (4 - c)) & 1) { hdot(X + i * 6 + c, Y + 2 * r, v); hdot(X + i * 6 + c, Y + 2 * r + 1, v); }
+            }
+            return textW(s, st);
         }
-        return s.length() * adv - (st == BOLD ? 1 : 1);
+        const int k = st == BOLD ? 2 : 1;
+        int x = X;
+        for (int i = 0; i < s.length(); ++i) {
+            const auto *g = trui::glyph45((char)s[i]);
+            if (g == nullptr) { x += 4 * k; continue; }
+            for (int r = 0; r < 5; ++r)
+                for (int c = 0; c < g->w; ++c)
+                    if ((g->rows[r] >> (g->w - 1 - c)) & 1)
+                        for (int dy = 0; dy < k; ++dy) for (int dx = 0; dx < k; ++dx) hdot(x + c * k + dx, Y + r * k + dy, v);
+            x += (g->w + 1) * k;
+        }
+        return textW(s, st);
     }
     /* (the coarse-grid callers: bold labels, the title thin) */
     int str(const juce::String &s0, int x, int y, bool inv = false, int maxChars = 21, bool mixed = false)
@@ -790,13 +809,12 @@ struct Panel::Display : juce::Component
     void strC(const juce::String &s, int cx, int y, bool inv = false, int maxChars = 5, Style st = BOLD)
     {
         const auto t = s.toUpperCase().substring(0, maxChars);
-        const int w = t.length() * glyphAdv(st) - 1;
-        strS(t, 2 * cx + 1 - w / 2, 2 * y, st, inv, maxChars);
+        strS(t, 2 * cx + 1 - textW(t, st) / 2, 2 * y, st, inv, maxChars);
     }
-    void strCy(const juce::String &s, int cx, int Y, Style st, int maxChars = 6)   /* (fine y) */
+    void strCy(const juce::String &s, int cx, int Y, Style st, int maxChars = 6, bool inv = false)   /* (fine y) */
     {
         const auto t = s.toUpperCase().substring(0, maxChars);
-        strS(t, 2 * cx + 1 - (t.length() * glyphAdv(st) - 1) / 2, Y, st, false, maxChars);
+        strS(t, 2 * cx + 1 - textW(t, st) / 2, Y, st, inv, maxChars);
     }
     void knob(int cx, int cy, float v, bool bi)
     {
@@ -968,7 +986,7 @@ struct Panel::Display : juce::Component
         } else if (v.length() > 5) {
             strCy(v, cx, 2 * cy - 3, SMALL, 7);
         } else {
-            strC(v, cx, cy - 3, false, 5);
+            strC(v, cx, cy - 2, false, 5);
         }
     }
     void compose()
@@ -982,7 +1000,7 @@ struct Panel::Display : juce::Component
         const bool pBlink = p.perform.load() && (juce::Time::getMillisecondCounter() / 400) % 2 == 0;   /* PERFORM KIT: a flashing P */
         const juce::String pn = juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1).paddedLeft('0', 2);
         bar(0, 0, 20, 9);
-        strC(pBlink ? pn.substring(0, 2) + "P" : pn, 10, 1, true, 3);
+        strCy(pBlink ? pn.substring(0, 2) + "P" : pn, 10, 4, BOLD, 3, true);
         bar(22, 0, 106, 9);
         str(title(), 24, 1, true, 20, true);
         if (juce::Time::getMillisecondCounter() < panel.msgUntil) {
