@@ -128,10 +128,10 @@ const char *const SYN_KNOB[NMACH][32] = {
 
 /* the INIT sound of each machine */
 const float SYN_DEF[NMACH][32] = {
-    /* FM TONE: the Digitone II's own init sound as its screen shows it (ALGO 2, C 1.00, A 2.75, B 0.25 / 6.00,
-       MIX in the middle, A and B: ATK 0, DEC half, END up, LEV about 40) */
+    /* FM TONE: the Digitone II's own init sound (ALGO 2, C 1.00, A 2.75, B 0.25 / 6.00, MIX in the middle, A and B:
+       ATK 0, DEC half, END up) - LEV A and LEV B at 0: a bare sine at the note, as recorded from a DN2 */
     {1.0f / 7.0f, 3.0f / 18.0f, 10.0f / 35.0f, 21.0f / 1295.0f, 0.5f, 0.0f, 0.0f, 0.5f,
-     0.0f, 0.5f, 1.0f, 0.4f, 0.0f, 0.5f, 1.0f, 0.4f,
+     0.0f, 0.5f, 1.0f, 0.0f, 0.0f, 0.5f, 1.0f, 0.0f,
      0.0f, 1.0f, 1.0f, 0.25f, 0.0f, 1.0f, 1.0f, 0.0f,
      0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0.3f, 0.0f},
     {48.0f / 127.0f, 0.25f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -142,7 +142,7 @@ const float SYN_DEF[NMACH][32] = {
      0.5f, 0.0f, 0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 0.0f,
      0.0f, 1.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f,
      0, 0, 0, 0, 0, 0, 0, 0},
-    {0.5f, 0.0f, 0.3f, 0.5f, 0.5f, 0.0f, 0.3f, 0.0f,
+    {0.5f, 0.0f, 0.3f, 0.5f, 0.5f, 2.0f / 3.0f, 0.3f, 0.0f,   /* MAIN a saw, as the DN2 init screen draws it */
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0},
@@ -338,58 +338,61 @@ float Voice::fmTone()
     float x = 0.0f, y = 0.0f, fbOut = 0.0f;
     /* the outputs: a modulator heard as an output carries its own envelope */
     const float ga = std::min(1.0f, 2.0f * envA * k[11]), gb = std::min(1.0f, 2.0f * envB * k[15]);
+    /* the eight algorithms exactly as the manual draws them (B.3): who modulates whom, where the feedback sits, and
+       which outputs go to X and Y - direct (no envelope) or through their operator envelope */
     switch (algo) {
-    case 0: {   /* A > C, B2 > B1 */
+    case 0: {   /* 1: A(fb) > C < B1 < B2; X = C, Y = B1 */
+        const float a = op(1, fbAmt), b2 = op(3, 0.0f);
+        const float b1 = op(2, b2 * ib2);
+        x = op(0, a * ia + b1 * ib1), y = b1, fbOut = a;
+        break;
+    }
+    case 1: {   /* 2: A > C; B2(fb) > B1; X = C, Y = B1 */
         const float a = op(1, 0.0f), b2 = op(3, fbAmt);
         const float b1 = op(2, b2 * ib2);
-        x = op(0, a * ia), y = b1 * TUNE[4], fbOut = b2;   /* B1 heard directly (LEV B only shapes it) */
+        x = op(0, a * ia), y = b1, fbOut = b2;
         break;
     }
-    case 1: {   /* A > C < B1, B2 alone */
-        const float a = op(1, 0.0f), b1 = op(2, 0.0f), b2 = op(3, fbAmt);
-        x = op(0, a * ia + b1 * ib1), y = b2 * gb, fbOut = b2;
-        break;
-    }
-    case 2: {   /* B2 > B1 > A > C */
-        const float b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        const float a = op(1, b1 * ib1);
-        x = op(0, a * ia), y = a * ga, fbOut = b2;
-        break;
-    }
-    case 3: {   /* B2 > A > C < B1 */
-        const float b2 = op(3, 0.0f), b1 = op(2, 0.0f);
-        const float a = op(1, b2 * ib2 + fbAmt);
-        x = op(0, a * ia + b1 * ib1), y = b1 * gb, fbOut = a;
-        break;
-    }
-    case 4: {   /* B2 > B1 > A and C */
-        const float b2 = op(3, fbAmt);
-        const float b1 = op(2, b2 * ib2);
-        const float a = op(1, b1 * ib1);
-        x = op(0, b1 * ib1), y = a * ga, fbOut = b2;
-        break;
-    }
-    case 5: {   /* A > C < B1 < B2 */
-        const float b2 = op(3, 0.0f);
-        const float b1 = op(2, b2 * ib2 + fbAmt);
-        const float a = op(1, 0.0f);
-        x = op(0, a * ia + b1 * ib1), y = b1 * gb, fbOut = b1;
-        break;
-    }
-    case 6: {   /* B2 > A, B2 > C, B1 > C */
-        const float b2 = op(3, fbAmt), b1 = op(2, 0.0f);
-        const float a = op(1, b2 * ib2);
-        x = op(0, b2 * ib2 + b1 * ib1), y = a * ga, fbOut = b2;
-        break;
-    }
-    default: {  /* A > C, B1 and B2 heard (organ) */
+    case 2: {   /* 3: A(fb) > C, B2, B1; X = C + B2, Y = B1 */
         const float a = op(1, fbAmt);
-        const float b1 = op(2, 0.0f), b2 = op(3, 0.0f);
-        x = op(0, a * ia), y = (b1 + b2) * 0.5f * gb, fbOut = a;
+        x = op(0, a * ia) + op(3, a * ia), y = op(2, a * ia), fbOut = a;
+        x *= 0.5f;
+        break;
+    }
+    case 3: {   /* 4: B2(fb) > B1 > A > C; X = C, Y = B1 */
+        const float b2 = op(3, fbAmt);
+        const float b1 = op(2, b2 * ib2);
+        const float a = op(1, b1 * ib1);
+        x = op(0, a * ia), y = b1, fbOut = b2;
+        break;
+    }
+    case 4: {   /* 5: B1(fb) and B2 > A > C; X = C, Y = A */
+        const float b1 = op(2, fbAmt), b2 = op(3, 0.0f);
+        const float a = op(1, b1 * ib1 + b2 * ib2);
+        x = op(0, a * ia), y = a, fbOut = b1;
+        break;
+    }
+    case 5: {   /* 6: A(fb) > C and B1, B2 > C and B1; X = C, Y = B1 */
+        const float a = op(1, fbAmt), b2 = op(3, 0.0f);
+        const float m = a * ia + b2 * ib2;
+        x = op(0, m), y = op(2, m), fbOut = a;
+        break;
+    }
+    case 6: {   /* 7: A(fb) > C, B2 > B1; X = C + A (enveloped), Y = B1 + B2 (enveloped) */
+        const float a = op(1, fbAmt), b2 = op(3, 0.0f);
+        x = (op(0, a * ia) + a * ga) * 0.5f, y = (op(2, b2 * ib2) + b2 * gb) * 0.5f, fbOut = a;
+        break;
+    }
+    default: {  /* 8: A > C; B2 and B1(fb) heard; X = C + B2 (enveloped), Y = B1 (enveloped) */
+        const float a = op(1, 0.0f), b1 = op(2, fbAmt), b2 = op(3, 0.0f);
+        x = (op(0, a * ia) + b2 * gb) * 0.5f, y = b1 * gb, fbOut = b1;
         break;
     }
     }
+    /* a direct (dotted) Y output still follows its group's LEV: at LEV 0 the DN2's init is a bare sine from C */
+    if (algo < 6)
+        y *= std::min(1.0f, 2.0f * (algo == 4 ? k[11] : k[15]));
+    y *= TUNE[4];
     fb[1] = fb[0];
     fb[0] = fbOut;
     const float m = k[7] * 0.5f * PI;
@@ -723,7 +726,7 @@ float Voice::sourceTick()
     case M_FMDRUM: return fmDrum();
     /* the stock machines' levels against each other, as measured (FM DRUM the reference) */
     case M_WAVETONE: return waveTone() * 0.457f;
-    case M_SWARMER: return swarmer() * 0.832f;
+    case M_SWARMER: return swarmer() * 0.30f;   /* (init level against a DN2 recording) */
     case M_FASCIA: return fascia();
     /* RIFT's machines set level with the measured stock ones by loudness (tools/levelmatch: K-weighted, loudest 400 ms,
        the default sound and 16 variations on four notes; the DN2's own gain for them is not known yet) */
@@ -734,7 +737,7 @@ float Voice::sourceTick()
     case M_SPALL: return rift() * 2.7f;   /* (by loudness 12.6: its loud sounds would clip, so held at its loud end) */
     case M_STRATA: return rift() * 0.53f;
     case M_JUNCTION: return rift() * 3.26f;
-    default: return fmTone() * 0.35f;
+    default: return fmTone() * 0.56f;   /* (init level against a DN2 recording) */
     }
 }
 
@@ -824,7 +827,10 @@ void Voice::render(float *L, float *R, int n)
     const float aAtk = envT(v[VP_A_ATK]);
     const bool holdNote = v[VP_A_HLD] >= 0.995f;
     const float aHold = holdNote ? 0.0f : envT(v[VP_A_HLD]) * 0.5f;
-    const float decCo = co(envT(v[VP_A_DEC]) * 0.3f, sr), relCo = co(envT(v[VP_A_REL]) * 0.3f, sr);
+    /* amp DEC/REL time constants: REL 24 falls 60 dB in about 100 ms as recorded from a DN2 (tau 14.5 ms),
+       the top end unchanged (tau 2.4 s) */
+    auto ampT = [](float x) { return x < 0.003f ? 0.0f : 0.0145f * std::pow(165.5f, (x - 0.189f) / 0.811f); };
+    const float decCo = co(ampT(v[VP_A_DEC]), sr), relCo = co(ampT(v[VP_A_REL]), sr);
     const float od = v[VP_X_OVR], odG = 1.0f + od * od * 30.0f;
     const bool odPost = v[VP_X_ODRT] > 0.5f, srrPost = v[VP_X_SRRT] > 0.5f;
     const float srrStep = 1.0f + v[VP_X_SRR] * v[VP_X_SRR] * 63.0f;

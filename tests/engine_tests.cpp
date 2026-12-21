@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -52,6 +53,23 @@ struct Run {
 
 int main()
 {
+    /* FM TONE's init on a tone track is a bare sine at the note, as recorded from a Digitone II (LEV A/B at 0) */
+    {
+        Run r;
+        r.e->noteOn(4, 48, 0.8f);
+        r.run(0.3f);
+        std::vector<float> L(24000), R(24000);
+        r.e->process(L.data(), R.data(), 24000, r.tr);
+        auto mag = [&](double f) {
+            double re = 0, im = 0;
+            for (size_t i = 0; i < L.size(); ++i)
+                { const double w = 0.5 - 0.5 * std::cos(2 * M_PI * i / L.size()); re += w * L[i] * std::cos(2 * M_PI * f * i / 48000.0), im += w * L[i] * std::sin(2 * M_PI * f * i / 48000.0); }
+            return std::sqrt(re * re + im * im) + 1e-12;
+        };
+        const double f0 = 440.0 * std::pow(2.0, (48 - 69) / 12.0);
+        const double h1 = mag(f0), worst = std::max({mag(2 * f0), mag(3 * f0), mag(f0 * 0.25), mag(f0 * 6.0)});
+        check(20 * std::log10(worst / h1) < -60.0, "FM TONE init: a bare sine (no partials above -60 dB)", (float)(20 * std::log10(worst / h1)));
+    }
     /* the parameters: ids unique, defaults in range, every track's every page */
     {
         std::set<std::string> ids;
