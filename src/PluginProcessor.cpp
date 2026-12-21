@@ -148,6 +148,7 @@ void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
     x.setAttribute("version", JucePlugin_VersionString);
     if (uiScaleSet.load())
         x.setAttribute("uiScale", (double)uiScale.load());
+        x.setAttribute("uiView", uiView.load());
     auto *pe = x.createNewChildElement("PARAMS");
     const auto &defs = params();
     for (size_t i = 0; i < ps.size(); ++i)
@@ -169,6 +170,7 @@ void DgProcessor::setStateInformation(const void *data, int size)
     auto x = getXmlFromBinary(data, size);
     if (!x || !x->hasTagName("DIGGATONI"))
         return;
+    uiView.store(juce::jlimit(0, 2, x->getIntAttribute("uiView", 0)));
     if (x->hasAttribute("uiScale")) {
         uiScale.store((float)x->getDoubleAttribute("uiScale", 1.0));
         uiScaleSet.store(true);

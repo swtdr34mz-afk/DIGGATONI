@@ -8,6 +8,8 @@
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
 #include "ui/Panel.h"
+#include "ui/Sound.h"
+#include "ui/Seq.h"
 #include "../common/SwtdKofi.h"
 
 namespace dgui
@@ -19,7 +21,9 @@ public:
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     std::function<void(float)> onSize;
-    juce::Rectangle<float> box(int b) const;   /* 0 A-, 1 A+ */
+    std::function<void()> onView;
+    int view = 0;                              /* 0 PANEL, 1 SOUND, 2 SEQ */
+    juce::Rectangle<float> box(int b) const;   /* 0 A-, 1 A+, 2 SOUND / PANEL, 3 SEQ / PANEL */
 };
 } // namespace dgui
 
@@ -38,6 +42,8 @@ private:
     dgui::Bar bar;
     juce::Component holder;
     dgui::Panel panel;
+    dgui::Sound sound;
+    dgui::Seq seqView;
     std::unique_ptr<szoom::Driver> zoom;
     swtd::KofiButton kofi;
     bool sized = false;

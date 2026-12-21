@@ -35,7 +35,8 @@
   FUNC+REC/PLAY/STOP = Copy/Clear/Paste Spur, FUNC+PAGE = Länge, PTN = nächstes Pattern, TAP.
 - Editor: Bar (Name, Hinweis, Ko-fi, SIZE A-/A+), Größe gespeichert (WindowSize, Ordner DIGGATONI), Section-Zoom-Driver (noch ohne Sektionen).
 - `tools/snapshot.cpp` (-DDG_SNAPSHOT=ON): PNG + Überlappungs-Check.
-- Fehlt noch vor Release: SOUND- und SEQ-Ansicht (PANEL | SOUND | SEQ wie HERZRASEN), ?-Knopf + Tooltips + Manual,
+- SOUND-Ansicht (src/ui/Sound.*: alle Regler einer Spur, 16 Gruppen, Locks per Rechtsklick auf Step, Klick auf SYN-1-/FILTER-1-Titel = Maschine/Filter wählen) und SEQ-Ansicht (src/ui/Seq.*: 16 Spuren x 16 Steps, Velocity per Ziehen, Rechtsklick-Menüs, Mute, Seiten, Patterns) gebaut; Look in src/ui/Lcd.h; Ansicht wird gespeichert (uiView), Snapshot mit DG_VIEW=1/2.
+- Fehlt noch vor Release: ?-Knopf + Tooltips + Manual,
   Presets (Init + 3 SIGNATURE) mit Dropdown, Section Zoom, Live-Rec, Song/Chain, Mac-Icon, Homepage-Karte.
 
 ## Offene Punkte

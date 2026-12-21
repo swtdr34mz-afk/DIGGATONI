@@ -75,7 +75,7 @@ juce_add_binary_data(DiggatoniData SOURCES
 set(DG_SOURCES
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    src/ui/Panel.cpp
+    src/ui/Panel.cpp src/ui/Sound.cpp src/ui/Seq.cpp
     src/ui/Render.cpp
     src/ui/Art.cpp
     dsp/Engine.cpp
