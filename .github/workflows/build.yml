@@ -46,7 +46,7 @@ jobs:
         env:
           MAC_RUNNER: ${{ inputs.mac_runner || 'macos-15' }}
           ONLY_MAC: ${{ inputs.only_mac && 'true' || 'false' }}
-          WANT_MAC: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mac')) && 'true' || 'false' }}
+          WANT_MAC: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mac') || (github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.head_ref, 'common/'))) && 'true' || 'false' }}
           WIN_ONLY: ${{ (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'test')) && 'true' || 'false' }}
         run: |
           # a private repo builds no Mac (its minutes cost money; public builds are free)
