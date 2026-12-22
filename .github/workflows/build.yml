@@ -77,6 +77,28 @@ jobs:
           name: DIGGATONI-demo
           path: DIGGATONI-demo.wav
 
+  # the plugin standard's measurable part, on the real plugin (tools/snapshot.cpp): INIT at the start, state, silence, window
+  # size; then the manual line by line, and the kits. Each with a fresh HOME.
+  standard:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_DEPS xvfb
+      - name: build
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DDG_SNAPSHOT=ON -DDG_LOCAL_TEST=ON && cmake --build build --target DiggatoniShot --parallel 4
+      - name: run
+        shell: bash
+        run: |
+          s=$(find build -name DiggatoniShot -type f -perm -u+x | head -1)
+          for t in STANDARDTEST MANUALTEST KITTEST; do
+            echo "== $t"
+            HOME=$(mktemp -d) env DG_$t=1 xvfb-run -a -s "-screen 0 1920x1080x24" "$s" x.png
+          done
+
   build:
     needs: plan
     strategy:

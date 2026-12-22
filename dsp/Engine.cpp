@@ -226,6 +226,7 @@ Engine::Engine()
 void Engine::prepare(float sampleRate)
 {
     sr = sampleRate;
+    evs.reserve(8192);   /* (never grows while it plays) */
     resetLimiter();
     for (auto &s : voice)
         s.v.prepare(sr);
@@ -281,6 +282,18 @@ bool Engine::condTrue(int track, const Step &s, long k)
     if (self && s.cond != C_NONE)
         lastCond[track] = r;
     return r;
+}
+
+/* by position, equal ones in their order; in place (std::stable_sort asks for memory, and this is the audio thread) */
+void Engine::sortEvents()
+{
+    for (size_t i = 1; i < evs.size(); ++i) {
+        const Ev x = evs[i];
+        size_t j = i;
+        for (; j > 0 && evs[j - 1].pos > x.pos; --j)
+            evs[j] = evs[j - 1];
+        evs[j] = x;
+    }
 }
 
 void Engine::schedule(int n, const Transport &tr)
@@ -340,7 +353,7 @@ void Engine::schedule(int n, const Transport &tr)
         }
     }
     wasPlaying = true;
-    std::stable_sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.pos < b.pos; });
+    sortEvents();
 }
 
 void Engine::fire(int track, int stepI, long k, float curve, bool retrig)
@@ -892,7 +905,7 @@ void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
     lastBpm = std::max(20.0, tr.bpm);
     schedule(n, tr);
     arpSchedule(n, tr);
-    std::stable_sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.pos < b.pos; });
+    sortEvents();
     const double arpQ0 = arpQNow, arpBps = lastBpm / 60.0 / sr;
     std::memset(L, 0, sizeof(float) * (size_t)n);
     std::memset(R, 0, sizeof(float) * (size_t)n);

@@ -190,6 +190,7 @@ private:
     void recNoteOff(int track, int note);
     bool recStep(int track, double &stepLen, long &k, int &micro) const;
     std::vector<Ev> evs;
+    void sortEvents();
     void schedule(int n, const Transport &tr);
     bool condTrue(int track, const Step &s, long k);
     void fire(int track, int step, long k, float curve, bool retrig);

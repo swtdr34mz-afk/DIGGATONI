@@ -244,6 +244,10 @@ std::string paramText(int p, float v, int machine)
             std::snprintf(t, sizeof t, "%+d", std::clamp((int)std::lround(v * 127.0f) - 64, -60, 60));
             return t;
         }
+        if (machine == M_FMDRUM && d.tp == 3) {   /* ALGO: four of them */
+            std::snprintf(t, sizeof t, "%d", listIndex(v, 4) + 1);
+            return t;
+        }
         if (machine == M_FMTONE && d.tp == 0) {
             std::snprintf(t, sizeof t, "%d", listIndex(v, 8) + 1);
             return t;

@@ -39,6 +39,7 @@ public:
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a0a)); }
     void resized() override;
     dgui::Panel &getPanel() { return panel; }
+    dgui::Sound &getSound() { return sound; }
 
 private:
     DgProcessor &proc;

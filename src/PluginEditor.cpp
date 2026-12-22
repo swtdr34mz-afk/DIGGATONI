@@ -188,7 +188,7 @@ void DgEditor::resized()
         welcomeCard->setBounds(getLocalBounds());
     /* Ko-fi: on the bar, between the hint and SIZE, as tall as the A- / A+ keys */
     {   /* ? and Ko-fi: a pair, centred in the free space between the views and SIZE, as tall as the A- / A+ keys */
-        const float mid = ((float)dgui::Panel::W - 190.0f + 858.0f) * 0.5f;
+        const float mid = (850.0f + 1142.0f) * 0.5f;
         help.setBounds(juce::Rectangle<float>((mid - 34.0f - 15.0f) * s, 8.0f * s, 30.0f * s, 30.0f * s).toNearestInt());
         kofi.setBounds(juce::Rectangle<float>((mid + 34.0f - 15.0f) * s, 8.0f * s, 30.0f * s, 30.0f * s).toNearestInt());
     }

@@ -208,6 +208,7 @@ struct Panel::Knob : juce::Component
     float d, value = 0.0f, dragStart = 0.0f;
     uint32_t seed;
     int dragY = 0;
+    bool held = false;   /* (its gesture, open while the mouse holds it) */
     juce::Image cache;
     float cacheAngle = -100.0f, cacheScale = 0.0f;
     Knob(Panel &pn, int p, float cx, float cy, float dia, uint32_t sd) : panel(pn), pidx(-2), d(dia), seed(sd)
@@ -219,6 +220,7 @@ struct Panel::Knob : juce::Component
     void rebind(int p)
     {
         if (p == pidx) return;
+        letGo();
         pidx = p;
         att.reset();
         param = panel.proc.param(p);
@@ -266,16 +268,18 @@ struct Panel::Knob : juce::Component
         }
         dragStart = value;
         dragY = e.getScreenY();
-        if (att) att->beginGesture();
+        if (att) swtd::gestureBegin(param), held = true;
     }
     void mouseDrag(const juce::MouseEvent &e) override
     {
         if (!e.mods.isPopupMenu()) set(dragStart + (float)(dragY - e.getScreenY()) / (e.mods.isShiftDown() ? 900.0f : 220.0f));
     }
-    void mouseUp(const juce::MouseEvent &e) override { if (!e.mods.isPopupMenu() && att) att->endGesture(); }
+    void mouseUp(const juce::MouseEvent &) override { letGo(); }
+    void letGo() { if (held) swtd::gestureEnd(param); held = false; }
+    ~Knob() override { letGo(); }
     void mouseDoubleClick(const juce::MouseEvent &) override
     {
-        if (att) att->setValueAsCompleteGesture(param->convertFrom0to1(param->getDefaultValue()));
+        if (att) swtd::gestureTouch(this, param), set(param->getDefaultValue());
         else set(1.0f);
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
@@ -327,7 +331,14 @@ struct Panel::Encoder : juce::Component
             return;
         }
         lastY = e.getScreenY();
+        const auto s = panel.slot(k);   /* one gesture from the press to the release, however long the hand rests */
+        letGo();
+        if (s.param >= 0 && panel.heldStepPtr() == nullptr) swtd::gestureBegin(held = panel.proc.param(s.param));
     }
+    juce::AudioProcessorParameter *held = nullptr;
+    void letGo() { if (held != nullptr) swtd::gestureEnd(held); held = nullptr; }
+    ~Encoder() override { letGo(); }
+    void mouseUp(const juce::MouseEvent &) override { letGo(); }
     void mouseDrag(const juce::MouseEvent &e) override
     {
         if (e.mods.isPopupMenu()) return;
@@ -620,7 +631,7 @@ constexpr float CASE = 11.0f;   /* the case's edge round the face, in panel unit
 juce::Image plasticFace(float sc)
 {
     const int PW = juce::jmax(1, (int)std::lround(Panel::W * sc)), PH = juce::jmax(1, (int)std::lround(Panel::H * sc));
-    juce::Image img(juce::Image::ARGB, PW, PH, false);
+    juce::Image img(juce::Image::ARGB, PW, PH, false, juce::SoftwareImageType());   /* (its pixels are written again after drawing: on Windows a native image loses that) */
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float base = 22.0f;                 /* the plastic's black (0..255) */
     const float grain = 0.55f;                /* the bumps' size, in panel units */
@@ -955,7 +966,7 @@ struct Panel::Display : juce::Component
         if (nm == "ALGO") {   /* the operators: two over one */
             box(cx - 8, cy - 7, 6, 6); box(cx + 2, cy - 7, 6, 6); box(cx - 3, cy + 1, 6, 6);
             line(cx - 5, cy - 1, cx - 1, cy + 1); line(cx + 5, cy - 1, cx + 1, cy + 1);
-            strC(juce::String((int)std::lround(v * 7.0f) + 1), cx + 9, cy + 1, false, 1);
+            strC(juce::String(listIndex(v, panel.proc.engine().machineOf(panel.sel()) == M_FMDRUM ? 4 : 8) + 1), cx + 9, cy + 1, false, 1);
             return true;
         }
         if (nm == "MIX" && panel.page >= Panel::P_SYN1 && panel.page <= Panel::P_SYN4) {   /* X ... Y with the mark between */
@@ -1289,6 +1300,7 @@ void Panel::build()
         };
         for (int i = 0; i < 3; ++i) {   /* REC, PLAY, STOP (FUNC: copy, clear, paste) */
             auto *t = key({L::TR_X[i], L::TR_Y}, 101.0f, 55.0f, "", 1 + i);
+            t->tip = i == 0 ? "PAGES REC" : (i == 1 ? "PAGES PLAY" : "PAGES STOP");
             t->lit = [this, i] {
                 if (i == 0) return proc.engine().recArm.load() ? ((proc.ownPlay.load() || proc.hostPlaying.load()) && (juce::Time::getMillisecondCounter() / 300) % 2 ? 0.45f : 1.0f) : 0.0f;
                 return i == 1 && (proc.ownPlay.load() || proc.hostPlaying.load()) ? 1.0f : 0.0f;
@@ -1347,6 +1359,7 @@ void Panel::build()
         const char *const AR[4] = {"^", "v", "<", ">"};
         for (int i = 0; i < 4; ++i) {
             auto *a = key(ap[i], KW, KH, AR[i], 8 + i);
+            a->tip = "NAV ARROWS";
             a->onDown = [this, i](const juce::ModifierKeys &m) { arrow(i, m); };
         }
         auto *pg = key(L::PAGE_KEY, 101.0f, KH, "PAGE");
@@ -2137,7 +2150,7 @@ juce::Image Panel::makeBackground(float sc)
         g.fillEllipse(x - 7.0f, y - 5.5f, 17.0f, 17.0f);
         fb_art::screw(g, {x, y}, 8.0f, 300u + (juce::uint32)i * 17u, true);
     }
-    return img;
+    return juce::NativeImageType().convert(img);   /* (done: from here on it is only drawn) */
 }
 
 void Panel::paint(juce::Graphics &g)
@@ -2177,6 +2190,7 @@ juce::AudioProcessorParameter *Panel::tipParam(juce::Component &c, juce::String 
         return s.param >= 0 ? e->panel.proc.param(s.param) : nullptr;
     }
     if (auto *k = dynamic_cast<Key *>(&c)) lbl = k->tip;
+    if (dynamic_cast<StepKey *>(&c) != nullptr) lbl = "STEPS LONG PRESS";
     return nullptr;
 }
 
