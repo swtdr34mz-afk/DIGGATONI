@@ -427,6 +427,32 @@ int main()
             }
         check(bad == 0, "playback: every step once with any host clock", (float)bad);
     }
+    /* a one-bar loop in the DAW, going round in the middle of a block: sixteen steps a lap, step 1 never twice */
+    {
+        int bad = 0;
+        for (int blk : {64, 441, 1024})
+            for (double bpm : {120.0, 125.0, 133.7}) {
+                Run r;
+                TrackSeq &ts = r.e->pat[0].t[4];
+                for (int s = 0; s < 16; ++s)
+                    ts.s[s].type = TRIG_NOTE, ts.s[s].len = 0, ts.s[s].note = (uint8_t)60;
+                r.tr.playing = true, r.tr.bpm = bpm;
+                std::vector<float> l((size_t)blk), q((size_t)blk);
+                int hits = 0;
+                double pos = 0.0, all = 0.0;
+                while (all < 63.6) {
+                    r.tr.ppq = pos;
+                    r.e->flash.store(0);
+                    r.e->process(l.data(), q.data(), blk, r.tr);
+                    hits += (r.e->flash.load() >> 4) & 1;
+                    pos += bpm / 60.0 * blk / 48000.0, all += bpm / 60.0 * blk / 48000.0;
+                    if (pos >= 4.0 - 1.0e-9)
+                        pos = std::max(0.0, pos - 4.0);
+                }
+                bad += std::abs(hits - (int)std::ceil(all / 0.25 - 1.0e-9));
+            }
+        check(bad == 0, "a DAW loop: every step once a lap", (float)bad);
+    }
     /* a MONO track's next note takes the voice over without a click */
     {
         Run r;
