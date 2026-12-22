@@ -1,4 +1,6 @@
 ## Unreleased
+
+## 1.3
 - Fixed: with a loop in the DAW, step 1 played twice at some tempos and buffer sizes. <!-- no-announce -->
 
 ## 1.2
