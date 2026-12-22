@@ -1,4 +1,6 @@
 ## Unreleased
+
+## 1.5
 - Fix: TAP and the tempo work while your DAW is stopped; while it plays, the DAW's tempo counts. <!-- no-announce -->
 - The display's M and N are easier to read. <!-- no-announce -->
 
