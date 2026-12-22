@@ -1,4 +1,6 @@
 ## Unreleased
+
+## 1.2
 - Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size. Every step now plays exactly once.
 - Fixed: MONO tracks clicked when the next note came.
 - About half the CPU load: full patterns with all sixteen tracks no longer crackle.
