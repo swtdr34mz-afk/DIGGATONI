@@ -248,6 +248,14 @@ void Sound::mouseDown(const juce::MouseEvent &e)
         break;
     }
     case H_KNOB:
+        if (e.mods.isPopupMenu()) {   /* the host's menu (MIDI learn), as on the panel */
+            auto *p = proc.param(paramOf(drag.a, drag.b));
+            drag = {};
+            if (auto *ed = findParentComponentOfClass<juce::AudioProcessorEditor>())
+                if (auto *ctx = ed->getHostContext())
+                    if (auto menu = ctx->getContextMenuForParameter(p)) menu->showNativeMenu(ed->getMouseXYRelative());
+            break;
+        }
         dragY = e.position.y;
         dragVal = shown(paramOf(drag.a, drag.b));
         if (lockS < 0) swtd::gestureBegin(proc.param(paramOf(drag.a, drag.b)));

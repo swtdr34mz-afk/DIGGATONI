@@ -208,6 +208,7 @@ struct Panel::Knob : juce::Component
     float d, value = 0.0f, dragStart = 0.0f;
     uint32_t seed;
     int dragY = 0;
+    bool held = false;   /* (its gesture, open while the mouse holds it) */
     juce::Image cache;
     float cacheAngle = -100.0f, cacheScale = 0.0f;
     Knob(Panel &pn, int p, float cx, float cy, float dia, uint32_t sd) : panel(pn), pidx(-2), d(dia), seed(sd)
@@ -219,6 +220,7 @@ struct Panel::Knob : juce::Component
     void rebind(int p)
     {
         if (p == pidx) return;
+        letGo();
         pidx = p;
         att.reset();
         param = panel.proc.param(p);
@@ -266,16 +268,18 @@ struct Panel::Knob : juce::Component
         }
         dragStart = value;
         dragY = e.getScreenY();
-        if (att) att->beginGesture();
+        if (att) swtd::gestureBegin(param), held = true;
     }
     void mouseDrag(const juce::MouseEvent &e) override
     {
         if (!e.mods.isPopupMenu()) set(dragStart + (float)(dragY - e.getScreenY()) / (e.mods.isShiftDown() ? 900.0f : 220.0f));
     }
-    void mouseUp(const juce::MouseEvent &e) override { if (!e.mods.isPopupMenu() && att) att->endGesture(); }
+    void mouseUp(const juce::MouseEvent &) override { letGo(); }
+    void letGo() { if (held) swtd::gestureEnd(param); held = false; }
+    ~Knob() override { letGo(); }
     void mouseDoubleClick(const juce::MouseEvent &) override
     {
-        if (att) att->setValueAsCompleteGesture(param->convertFrom0to1(param->getDefaultValue()));
+        if (att) swtd::gestureTouch(this, param), set(param->getDefaultValue());
         else set(1.0f);
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
@@ -327,7 +331,14 @@ struct Panel::Encoder : juce::Component
             return;
         }
         lastY = e.getScreenY();
+        const auto s = panel.slot(k);   /* one gesture from the press to the release, however long the hand rests */
+        letGo();
+        if (s.param >= 0 && panel.heldStepPtr() == nullptr) swtd::gestureBegin(held = panel.proc.param(s.param));
     }
+    juce::AudioProcessorParameter *held = nullptr;
+    void letGo() { if (held != nullptr) swtd::gestureEnd(held); held = nullptr; }
+    ~Encoder() override { letGo(); }
+    void mouseUp(const juce::MouseEvent &) override { letGo(); }
     void mouseDrag(const juce::MouseEvent &e) override
     {
         if (e.mods.isPopupMenu()) return;
@@ -357,7 +368,6 @@ struct Panel::Key : juce::Component
     juce::String legend, tip;
     int icon = 0;   /* 0 text, 1 REC, 2 PLAY, 3 STOP, 4 chain, 5 song, 6 heart (tap), 7 gear */
     juce::Colour colour = KEY_LIT;
-    bool grey = false;
     std::function<float()> lit;
     std::function<void(const juce::ModifierKeys &)> onDown;
     std::function<void()> onUp;
@@ -375,12 +385,12 @@ struct Panel::Key : juce::Component
     {
         const float density = physScale(g);
         const float l = std::round(litNow * 10.0f) / 10.0f;
-        if (grey || !icon)
-            colour = glitch::col((int)(seed % 6u));   /* (FUNC's cap, every key's light) */
+        if (!icon)
+            colour = glitch::col((int)(seed % 6u));   /* (every key's light) */
         if (dfui::stale(cache, cacheScale, density) || l != cacheLit || colour != cacheCol) {
             cacheCol = colour;
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = renderRectButton(w, h, seed, sc, icon ? juce::Colour(0xff202028) : colour, icon ? 0.0f : l * 0.35f, !grey);
+            cache = renderRectButton(w, h, seed, sc, icon ? juce::Colour(0xff202028) : colour, icon ? 0.0f : l * 0.35f, true);
             cacheLit = l;
             cacheScale = sc;
         }
@@ -389,7 +399,7 @@ struct Panel::Key : juce::Component
         g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / cacheScale, (float)cache.getHeight() / cacheScale).withCentre(ctr));
         const float on = litNow;
         if (icon == 0) {
-            auto f = font(grey ? 16.0f : 17.0f, true);
+            auto f = font(17.0f, true);
             const float tw = juce::GlyphArrangement::getStringWidth(f, legend);
             if (tw > w - 8.0f) f = f.withHorizontalScale(juce::jmax(0.72f, (w - 8.0f) / tw));
             g.setFont(f);
@@ -399,7 +409,7 @@ struct Panel::Key : juce::Component
                 g.setColour(colour.withAlpha(0.25f * on));
                 for (float o : {-1.2f, 1.2f}) g.drawText(legend, box.translated(o, 0.0f), juce::Justification::centred, false);
                 g.setColour(colour.interpolatedWith(juce::Colours::white, 0.5f).withAlpha(0.6f + 0.4f * on));
-            } else g.setColour(grey ? juce::Colour(0xff3a1a10) : juce::Colour(0xff9aa3ad).withAlpha(0.9f));
+            } else g.setColour(juce::Colour(0xff9aa3ad).withAlpha(0.9f));
             g.drawText(legend, box, juce::Justification::centred, false);
             return;
         }
@@ -620,7 +630,7 @@ constexpr float CASE = 11.0f;   /* the case's edge round the face, in panel unit
 juce::Image plasticFace(float sc)
 {
     const int PW = juce::jmax(1, (int)std::lround(Panel::W * sc)), PH = juce::jmax(1, (int)std::lround(Panel::H * sc));
-    juce::Image img(juce::Image::ARGB, PW, PH, false);
+    juce::Image img(juce::Image::ARGB, PW, PH, false, juce::SoftwareImageType());   /* (its pixels are written again after drawing: on Windows a native image loses that) */
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float base = 22.0f;                 /* the plastic's black (0..255) */
     const float grain = 0.55f;                /* the bumps' size, in panel units */
@@ -955,7 +965,7 @@ struct Panel::Display : juce::Component
         if (nm == "ALGO") {   /* the operators: two over one */
             box(cx - 8, cy - 7, 6, 6); box(cx + 2, cy - 7, 6, 6); box(cx - 3, cy + 1, 6, 6);
             line(cx - 5, cy - 1, cx - 1, cy + 1); line(cx + 5, cy - 1, cx + 1, cy + 1);
-            strC(juce::String((int)std::lround(v * 7.0f) + 1), cx + 9, cy + 1, false, 1);
+            strC(juce::String(listIndex(v, panel.proc.engine().machineOf(panel.sel()) == M_FMDRUM ? 4 : 8) + 1), cx + 9, cy + 1, false, 1);
             return true;
         }
         if (nm == "MIX" && panel.page >= Panel::P_SYN1 && panel.page <= Panel::P_SYN4) {   /* X ... Y with the mark between */
@@ -1181,7 +1191,6 @@ void Panel::build()
     /* FUNC, big, on the left; under it KEYBOARD, TRK, PTN, SONG */
     {
         auto *f = key(L::FUNC, 101.0f, 62.0f, "FUNC");
-        f->grey = true;
         f->lit = [this] { return funcLatch ? 1.0f : 0.0f; };
         f->onDown = [this](const juce::ModifierKeys &) { funcLatch = !funcLatch; };
         auto *kb = key(L::KEYB, KW, KH, "", 12);
@@ -1255,17 +1264,14 @@ void Panel::build()
         auto *st = key({L::ICON_X[1], L::ICON_Y}, KW, KH, "", 7);
         st->tip = "SETTINGS";
         st->onDown = [this](const juce::ModifierKeys &m) {
-            if (func(m)) {   /* FUNC: SAVE PROJ - the DAW keeps it */
-                funcLatch = false;
-                message("SAVE PROJECT", "SAVED WITH THE DAW");
-                return;
-            }
+            (void)m;   /* (with FUNC the same: MIDI INFO) */
+            funcLatch = false;
             message("DIGGATONI", "MIDI CH N = TRACK N");
         };
         auto *vo = key({L::ICON_X[2], L::ICON_Y}, KW, KH, "VOICE");
         vo->onDown = [this](const juce::ModifierKeys &m) {
             funcLatch = false;
-            (void)m;   /* (FUNC: UNISON - the same: one voice or many) */
+            (void)m;   /* (FUNC: MONO/POLY - the same: one voice or many) */
             auto *p = proc.param(pidx(sel(), TP_POLY));
             swtd::gestureTouch(this, p);
             p->setValueNotifyingHost(p->get() > 0.5f ? 0.0f : 1.0f);
@@ -1289,6 +1295,7 @@ void Panel::build()
         };
         for (int i = 0; i < 3; ++i) {   /* REC, PLAY, STOP (FUNC: copy, clear, paste) */
             auto *t = key({L::TR_X[i], L::TR_Y}, 101.0f, 55.0f, "", 1 + i);
+            t->tip = i == 0 ? "PAGES REC" : (i == 1 ? "PAGES PLAY" : "PAGES STOP");
             t->lit = [this, i] {
                 if (i == 0) return proc.engine().recArm.load() ? ((proc.ownPlay.load() || proc.hostPlaying.load()) && (juce::Time::getMillisecondCounter() / 300) % 2 ? 0.45f : 1.0f) : 0.0f;
                 return i == 1 && (proc.ownPlay.load() || proc.hostPlaying.load()) ? 1.0f : 0.0f;
@@ -1347,6 +1354,7 @@ void Panel::build()
         const char *const AR[4] = {"^", "v", "<", ">"};
         for (int i = 0; i < 4; ++i) {
             auto *a = key(ap[i], KW, KH, AR[i], 8 + i);
+            a->tip = "NAV ARROWS";
             a->onDown = [this, i](const juce::ModifierKeys &m) { arrow(i, m); };
         }
         auto *pg = key(L::PAGE_KEY, 101.0f, KH, "PAGE");
@@ -1920,7 +1928,7 @@ void Panel::poll()
     if (glitch::tick()) {
         for (auto *st : steps) st->repaint();
         for (auto *k : keys)
-            if (k->grey || k->litNow > 0.01f || k->icon == 1 || k->icon == 2) k->repaint();
+            if (k->litNow > 0.01f || k->icon == 1 || k->icon == 2) k->repaint();
         repaint(juce::Rectangle<int>((int)L::LED_X[0] - 12, (int)L::LED_Y[0] - 12, (int)(L::LED_X[3] - L::LED_X[0]) + 24, (int)(L::LED_Y[1] - L::LED_Y[0]) + 24));
     }
     if (pageDownAt != 0 && juce::Time::getMillisecondCounter() - pageDownAt > 250) proc.engine().fill.store(true);
@@ -2075,16 +2083,16 @@ juce::Image Panel::makeBackground(float sc)
     for (int i = 0; i < 9; ++i) text(g, JACK[i], L::P(JX[i], 0.0f).x, 20.0f, 10.5f, PRINT_W, true, 110.0f);
     text(g, "Main Volume", L::VOLUME.x, L::VOLUME.y + 52.0f, 9.5f, PRINT_W, true, 130.0f);
     text(g, "Level/Data", L::LEVEL.x, L::LEVEL.y + 56.0f, 9.5f, PRINT_W, true, 120.0f);
-    text(g, "Preset Pool", L::LEVEL.x, L::LEVEL.y + 75.0f, 8.5f, MINT, true, 120.0f);
+    text(g, "Track Volume", L::LEVEL.x, L::LEVEL.y + 75.0f, 8.5f, MINT, true, 120.0f);
     sub(g, "KB Setup", L::KEYB.x - 6.0f, L::KEYB.y + 47.0f, 110.0f);
     sub(g, "Mute Mode", L::TRK.x - 4.0f, L::TRK.y + 47.0f, 116.0f);
     sub(g, "Bank", L::PTN.x, L::PTN.y + 47.0f, 90.0f);
     sub(g, "Song Edit", L::SONG.x, L::SONG.y + 47.0f, 110.0f);
-    const char *const IS[4] = {"Perform", "Save Proj", "Unison", "Tap Tempo"};
+    const char *const IS[4] = {"Perform", "MIDI Info", "Mono/Poly", "Tap Tempo"};
     for (int i = 0; i < 4; ++i) sub(g, IS[i], L::ICON_X[i], L::ICON_Y + 46.0f, 96.0f);
     const char *const TS[3] = {"Copy", "Clear", "Paste"};
     for (int i = 0; i < 3; ++i) sub(g, TS[i], L::TR_X[i], L::TR_Y + 48.0f, 96.0f);
-    const char *const PS[6] = {"Quantize", "Machine", "Setup", "Sequencer", "Send FX", "Mixer"};
+    const char *const PS[6] = {"Quantize", "Machine", "Setup", "Sequencer", "Send FX", "Compressor"};
     for (int i = 0; i < 6; ++i) sub(g, PS[i], L::PAGE_X[i], L::PAGE_Y + 47.0f, 96.0f);
     sub(g, "Save", L::YES.x, L::YES.y + 47.0f, 90.0f);
     sub(g, "Reload", L::NO.x, L::NO.y + 47.0f, 90.0f);
@@ -2137,7 +2145,7 @@ juce::Image Panel::makeBackground(float sc)
         g.fillEllipse(x - 7.0f, y - 5.5f, 17.0f, 17.0f);
         fb_art::screw(g, {x, y}, 8.0f, 300u + (juce::uint32)i * 17u, true);
     }
-    return img;
+    return juce::NativeImageType().convert(img);   /* (done: from here on it is only drawn) */
 }
 
 void Panel::paint(juce::Graphics &g)
@@ -2177,6 +2185,7 @@ juce::AudioProcessorParameter *Panel::tipParam(juce::Component &c, juce::String 
         return s.param >= 0 ? e->panel.proc.param(s.param) : nullptr;
     }
     if (auto *k = dynamic_cast<Key *>(&c)) lbl = k->tip;
+    if (dynamic_cast<StepKey *>(&c) != nullptr) lbl = "STEPS LONG PRESS";
     return nullptr;
 }
 

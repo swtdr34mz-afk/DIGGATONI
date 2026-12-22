@@ -1,4 +1,10 @@
 ## Unreleased
+- Fixed: in the SOUND view a right click on a knob moved it instead of opening the DAW's menu (MIDI learn).
+- Fixed: writing automation, a knob held still for a moment let go of its automation. It now stays held until you release the mouse.
+- Fixed: FM DRUM's ALGO showed different numbers on the display and in the SOUND view. Both now read 1 to 4.
+- Fixed: the SONG tooltip had its two functions swapped. REC, PLAY, STOP, the arrows and the steps have tooltips now.
+- FUNC only lights up while it is on. Four prints on the panel now say what the control does: Mono/Poly, Compressor, Track Volume, MIDI Info.
+- The sequencer no longer asks for memory while it plays.
 
 ## 1.3
 - Fixed: with a loop in the DAW, step 1 played twice at some tempos and buffer sizes. <!-- no-announce -->

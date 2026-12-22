@@ -7,6 +7,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "../common/SwtdFolder.h"
+#include "SwtdGesture.h"
 #include "../common/SwtdPresets.h"
 #include <functional>
 
@@ -44,9 +45,9 @@ inline void apply(DgProcessor &p, int t, const std::function<float(int tp, float
 {
     auto set = [&](int tp, float v) {
         auto *pr = p.param(pidx(t, tp));
-        pr->beginChangeGesture();
+        swtd::gestureBegin(pr);
         pr->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, v));
-        pr->endChangeGesture();
+        swtd::gestureEnd(pr);
     };
     const float mach = value(TP_MACH, p.param(pidx(t, TP_MACH))->get());
     set(TP_MACH, mach);

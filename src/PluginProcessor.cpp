@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DIGGATONI) */
 #include "PluginProcessor.h"
+#include "SwtdGesture.h"
 #include "PluginEditor.h"
 #ifndef JucePlugin_VersionString
 #define JucePlugin_VersionString "0.0"
@@ -49,9 +50,9 @@ void DgProcessor::applyKit(const std::function<float(int, float)> &value)
     const auto &defs = params();
     for (int i : kitParams()) {
         auto *p = ps[(size_t)i];
-        p->beginChangeGesture();
+        swtd::gestureBegin(p);
         p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, value(i, defs[(size_t)i].def)));
-        p->endChangeGesture();
+        swtd::gestureEnd(p);
     }
     for (int t = 0; t < NTR; ++t)
         lastMach[t] = choiceIndex(ps[(size_t)pidx(t, TP_MACH)]->get(), NMACH);   /* (its SYN knobs stay as loaded) */
@@ -99,9 +100,9 @@ void DgProcessor::timerCallback()
         lastMach[t] = m;
         for (int k = 0; k < 32; ++k) {
             auto *p = ps[(size_t)pidx(t, TP_SYN0 + k)];
-            p->beginChangeGesture();
+            swtd::gestureBegin(p);
             p->setValueNotifyingHost(SYN_DEF[m][k]);
-            p->endChangeGesture();
+            swtd::gestureEnd(p);
         }
     }
 }

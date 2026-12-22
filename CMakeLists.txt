@@ -118,7 +118,7 @@ if(DG_SNAPSHOT)
     juce_add_console_app(DiggatoniShot PRODUCT_NAME "DiggatoniShot")
     target_sources(DiggatoniShot PRIVATE tools/snapshot.cpp ${DG_SOURCES})
     target_include_directories(DiggatoniShot PRIVATE dsp src)
-    target_compile_definitions(DiggatoniShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+    target_compile_definitions(DiggatoniShot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(DiggatoniShot PRIVATE DiggatoniData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
