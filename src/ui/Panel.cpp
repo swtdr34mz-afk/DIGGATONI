@@ -334,7 +334,7 @@ struct Panel::Encoder : juce::Component
         const float dy = (float)(lastY - e.getScreenY());
         lastY = e.getScreenY();
         if (dy == 0.0f) return;
-        panel.turn(k, dy, e.mods.isAltDown(), e.mods.isCommandDown() || e.mods.isCtrlDown());
+        panel.turn(k, dy, e.mods.isAltDown() || e.mods.isShiftDown(), e.mods.isCommandDown() || e.mods.isCtrlDown());
         angle += dy * 0.03f;
         repaint();
     }
@@ -342,7 +342,7 @@ struct Panel::Encoder : juce::Component
     void mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &w) override
     {
         const float dy = w.deltaY * 60.0f;
-        panel.turn(k, dy, e.mods.isAltDown(), e.mods.isCommandDown() || e.mods.isCtrlDown());
+        panel.turn(k, dy, e.mods.isAltDown() || e.mods.isShiftDown(), e.mods.isCommandDown() || e.mods.isCtrlDown());
         angle += dy * 0.03f;
         repaint();
     }
@@ -843,6 +843,22 @@ struct Panel::Display : juce::Component
         fill(x, cy - 1, 3, 3);
         if (on) fill(cx - 6, cy - 1, 8, 3, 70);
     }
+    /* the header: what the trig keys do now (a mode, a held step), else the page's title */
+    juce::String headline() const
+    {
+        auto &e = panel.proc.engine();
+        switch (panel.mode) {
+        case Panel::M_TRK: return "Pick a track";
+        case Panel::M_MUTE: return "Mute tracks";
+        case Panel::M_KEYB: return "Keyboard Oct " + juce::String(panel.octave > 0 ? "+" : "") + juce::String(panel.octave);
+        case Panel::M_PTN: return e.chainLen.load() > 1 ? "Chain of " + juce::String(e.chainLen.load()) : juce::String("Pick a pattern");
+        case Panel::M_SONG: return "Song " + juce::String(e.songLen.load()) + " Rows " + (e.songMode.load() ? "On" : "Off");
+        default: break;
+        }
+        if (panel.heldStep >= 0 && (juce::Time::getMillisecondCounter() / 1200) % 2)   /* (in turn with the page's title) */
+            return "Step " + juce::String(panel.stepPage * 16 + panel.heldStep + 1) + " Locks";
+        return title();
+    }
     juce::String title() const
     {
         auto &e = panel.proc.engine();
@@ -850,11 +866,12 @@ struct Panel::Display : juce::Component
         const juce::String mn = juce::String(MACH_NAME[m]);
         juce::String mnice = m == M_FMTONE ? "FM Tone" : m == M_FMDRUM ? "FM Drum" : m == M_WAVETONE ? "WaveTone" : m == M_SWARMER ? "Swarmer"
                                                                                                   : mn.substring(0, 1) + mn.substring(1).toLowerCase();
-        const int pages = m == M_SWARMER ? 1 : m == M_WAVETONE ? 3 : 4;
+        const int pages = panel.synPages();
         const int pg = (int)panel.page - (int)Panel::P_SYN1 + 1;
         if (pages > 1 && pg >= 1 && pg <= 4) mnice << " (" << juce::String(juce::jmin(pg, pages)) << "/" << juce::String(pages) << ")";
+        if (riftMachine(m) && pg >= 1 && pg <= 4 && (juce::Time::getMillisecondCounter() / 2500) % 2) return "by de_patterning";   /* (its maker, in turn with the name) */
         switch (panel.page) {
-        case Panel::P_TRIG: return "Trig Parameters";
+        case Panel::P_TRIG: return panel.heldStep >= 0 ? "Trig " + juce::String(panel.stepPage * 16 + panel.heldStep + 1) : juce::String("Trig Parameters");
         case Panel::P_SYN1: return mnice;
         case Panel::P_SYN2: return mnice;
         case Panel::P_SYN3: return mnice;
@@ -1005,23 +1022,11 @@ struct Panel::Display : juce::Component
         bar(0, 0, 20, 9);
         strCy(pBlink ? pn.substring(0, 2) + "P" : pn, 10, 4, BOLD, 3, true);
         bar(22, 0, 106, 9);
-        str(title(), 24, 1, true, 20, true);
+        str(headline(), 24, 1, true, 17, true);
         if (juce::Time::getMillisecondCounter() < panel.msgUntil) {
             strC(panel.msgA, 64, 22, false, 21);
             strC(panel.msgB, 64, 36, false, 21);
             return;
-        }
-        if (panel.mode != Panel::M_GRID || panel.heldStep >= 0 || e.recArm.load()) {   /* the mode, one line under the header */
-            juce::String foot;
-            if (panel.heldStep >= 0) foot = "STEP " + juce::String(panel.heldStep + 1) + " LOCK";
-            else if (panel.mode == Panel::M_TRK) foot = "TRK: PICK A TRACK";
-            else if (panel.mode == Panel::M_MUTE) foot = "MUTE: TRIG KEYS";
-            else if (panel.mode == Panel::M_KEYB) foot = "KEYB OCT " + juce::String(panel.octave >= 0 ? "+" : "") + juce::String(panel.octave);
-            else if (panel.mode == Panel::M_PTN) foot = e.chainLen.load() > 1 ? "CHAIN OF " + juce::String(e.chainLen.load()) : "PATTERN: PICK";
-            else if (panel.mode == Panel::M_SONG) foot = "SONG " + juce::String(e.songLen.load()) + " ROWS " + (e.songMode.load() ? "ON" : "OFF");
-            else foot = "REC T" + juce::String(t + 1);
-            fill(0, 56, 128, 8);
-            str(foot, 2, 57, true, 21);
         }
         /* the left column: the page key over the track number, the track's level under it */
         box(0, 11, 19, 25);
@@ -1030,13 +1035,20 @@ struct Panel::Display : juce::Component
         strC(juce::String(t + 1), 10, 24, false, 2);
         const int volIdx = pidx(t, TP_V0 + VP_VOL);
         slider(9, 38, 14, p.param(volIdx)->get());
-        strC("LEV", 10, panel.mode != Panel::M_GRID ? 64 : 56, false, 3);
+        strC("LEV", 10, 56, false, 3);
         /* the eight cells */
         const bool fmEnv = panel.page == Panel::P_SYN2 && e.machineOf(t) == M_FMTONE;
         const bool envTop = panel.page == Panel::P_AMP || panel.page == Panel::P_FLTR1;
         for (int k = 0; k < 8; ++k) {
             const auto s = panel.slot(k);
             const int row = k / 4, cx = 35 + (k % 4) * 26, iy = row == 0 ? 19 : 43, ly = row == 0 ? 28 : 52;
+            if (s.step > 0) {   /* the held step's own settings */
+                const bool own = panel.slotLocked(k);
+                if (own) fill(cx - 12, ly - 1, 25, 7);
+                valueBox(panel.slotValue(k), cx, iy);
+                strC(s.name, cx, ly, own, 5);
+                continue;
+            }
             if (s.name.isEmpty() || s.param < 0) {
                 dotBox(cx - 9, iy - 7, 19, 15);
                 continue;
@@ -1262,11 +1274,9 @@ void Panel::build()
         auto *te = key({L::ICON_X[3], L::ICON_Y}, KW, KH, "", 6);
         te->tip = "TEMPO";
         te->onDown = [this](const juce::ModifierKeys &m) {
-            if (!func(m)) {
-                message("TEMPO", juce::String(proc.bpmNow.load(), 1) + " BPM");
-                return;
-            }
-            funcLatch = false;   /* FUNC + TEMPO: tap */
+            juce::ignoreUnused(m);
+            funcLatch = false;   /* (with FUNC or without: tap; the first one shows the tempo) */
+            message("TEMPO", juce::String(proc.bpmNow.load(), 1) + " BPM");
             const auto now = juce::Time::getMillisecondCounterHiRes();
             if (tapLast > 0.0 && now - tapLast < 2000.0) {
                 const double bpm = juce::jlimit(30.0, 300.0, 60000.0 / (now - tapLast));
@@ -1348,11 +1358,15 @@ void Panel::build()
                 message("LENGTH", juce::String(ts.length) + " STEPS");
                 funcLatch = false;
             } else if (proc.ownPlay.load() || proc.hostPlaying.load())
-                proc.engine().fill.store(true);   /* playing: FILL while held */
+                pageDownAt = juce::Time::getMillisecondCounter();   /* playing: held, FILL (poll); a short press, the next page */
             else
-                stepPage = (stepPage + 1) % juce::jmax(1, (ts.length + 15) / 16);
+                nextStepPage();
         };
-        pg->onUp = [this] { proc.engine().fill.store(false); };
+        pg->onUp = [this] {
+            if (pageDownAt != 0 && !proc.engine().fill.load()) nextStepPage();
+            pageDownAt = 0;
+            proc.engine().fill.store(false);
+        };
     }
     /* ARPEGGIATOR, +, NOTE EDIT, - */
     {
@@ -1369,6 +1383,13 @@ void Panel::build()
             t->onDown = [this, i](const juce::ModifierKeys &m) {
                 auto *p = proc.param(pidx(sel(), TP_T_NOTE));
                 const int st = func(m) ? 12 : 1;
+                funcLatch = false;
+                if (auto *hs = heldStepPtr()) {   /* a held step: its own note */
+                    const int base = hs->note == 255 ? (int)std::lround(p->get() * 127.0f) : hs->note;
+                    hs->note = (uint8_t)juce::jlimit(0, 127, base + (i == 0 ? -st : st));
+                    message("NOTE", juce::MidiMessage::getMidiNoteName(hs->note, true, true, 4));
+                    return;
+                }
                 swtd::gestureTouch(this, p);
                 p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, p->get() + (float)(i == 0 ? -st : st) / 127.0f));
                 message("TRANSPOSE T" + juce::String(sel() + 1), juce::MidiMessage::getMidiNoteName((int)std::lround(p->get() * 127.0f), true, true, 4));
@@ -1453,7 +1474,7 @@ void Panel::pageKey(int i, const juce::ModifierKeys &m)
         break;
     case 1:
         if (f) { chooseMachine(false); return; }   /* FUNC + SYN: MACHINE */
-        page = page >= P_SYN1 && page < P_SYN4 ? (Page)(page + 1) : P_SYN1;
+        page = page >= P_SYN1 && page < P_SYN1 + synPages() - 1 ? (Page)(page + 1) : P_SYN1;
         break;
     case 2:
         if (f) { chooseMachine(true); return; }   /* FUNC + FLTR: SETUP - the filter machine */
@@ -1468,8 +1489,50 @@ void Panel::pageKey(int i, const juce::ModifierKeys &m)
     }
 }
 
+int Panel::synPages() const
+{
+    const int m = proc.engine().machineOf(sel());
+    const float v0 = proc.param(pidx(sel(), TP_SYN0))->get();
+    int n = 1;
+    for (int i = 0; i < 32; ++i)
+        if (const char *nm = synNameFor(m, i, v0); nm != nullptr && *nm) n = i / 8 + 1;
+    return n;
+}
+
+bool Panel::press(const juce::String &tip, int icon, const juce::ModifierKeys &m, bool release)
+{
+    for (auto *k : keys)
+        if ((icon >= 0 && k->icon == icon) || (icon < 0 && k->tip == tip)) {
+            if (k->onDown) k->onDown(m);
+            if (release && k->onUp) k->onUp();
+            return true;
+        }
+    return false;
+}
+bool Panel::releaseKey(const juce::String &tip)
+{
+    for (auto *k : keys)
+        if (k->tip == tip && k->onUp) { k->onUp(); return true; }
+    return false;
+}
+
+void Panel::nextStepPage()
+{
+    stepPage = (stepPage + 1) % juce::jmax(1, (trackLength() + 15) / 16);
+    heldStep = -1;
+}
+
+/* the held step's settings on the TRIG page */
+static int rtrIndex(const td::Step &s) { return s.retrig ? s.rtrRate + 1 : 0; }
+
 Panel::Slot Panel::slot(int k) const
 {
+    if (page == P_TRIG && heldStep >= 0) {
+        static const char *const N[8] = {"NOTE", "VEL", "LEN", "SLID", "COND", "RTRG", "RLEN", "RVEL"};
+        Slot h;
+        h.name = N[k], h.step = k + 1;
+        return h;
+    }
     const int t = sel();
     const int m = proc.engine().machineOf(t);
     auto tr = [&](int tp, const juce::String &nm = {}) {
@@ -1557,6 +1620,21 @@ td::Step *Panel::heldStepPtr()
 juce::String Panel::slotValue(int k) const
 {
     const auto s = slot(k);
+    if (s.step > 0) {
+        auto &en = proc.engine();
+        const Step &x = en.pat[en.patIndex.load()].t[sel()].s[stepPage * 16 + heldStep];
+        auto def = [&](int tp, uint8_t v) { return juce::String(paramText(pidx(sel(), tp), v == 255 ? proc.param(pidx(sel(), tp))->get() : (float)v / 127.0f, 0)); };
+        switch (s.step) {
+        case ST_NOTE: return def(TP_T_NOTE, x.note);
+        case ST_VEL: return def(TP_T_VEL, x.vel);
+        case ST_LEN: return def(TP_T_LEN, x.len);
+        case ST_SLIDE: return x.slide ? "ON" : "OFF";
+        case ST_COND: return juce::String(condText(x.cond, x.condA, x.condB));
+        case ST_RTRG: return x.retrig ? "1/" + juce::String((int)RTR_RATES[juce::jmin<int>(x.rtrRate, 16)]) : juce::String("OFF");
+        case ST_RLEN: return juce::String((float)x.rtrLen * 0.25f, 2);
+        default: return juce::String((int)x.rtrVel);
+        }
+    }
     if (s.param < 0)
         return {};
     float v = proc.param(s.param)->get();
@@ -1570,6 +1648,12 @@ juce::String Panel::slotValue(int k) const
 bool Panel::slotLocked(int k) const
 {
     const auto s = slot(k);
+    if (s.step > 0) {
+        auto &en = proc.engine();
+        const Step &x = en.pat[en.patIndex.load()].t[sel()].s[stepPage * 16 + heldStep];
+        const bool own[9] = {false, x.note != 255, x.vel != 255, x.len != 255, x.slide != 0, x.cond != C_NONE, x.retrig != 0, x.retrig && x.rtrLen != 4, x.retrig && x.rtrVel != 0};
+        return own[s.step];
+    }
     if (heldStep < 0 || s.tp < 0 || s.tp >= NLOCKABLE)
         return false;
     auto &e = proc.engine();
@@ -1579,6 +1663,39 @@ bool Panel::slotLocked(int k) const
 void Panel::turn(int k, float dy, bool fine, bool)
 {
     const auto s = slot(k);
+    if (s.step > 0) {
+        auto *x = heldStepPtr();
+        const bool byStep = s.step >= ST_SLIDE;
+        stepAcc[k] += dy;
+        const float per = byStep ? 8.0f : (fine ? 9.0f : 3.0f);
+        const int d = (int)(stepAcc[k] / per);
+        if (x == nullptr || d == 0) return;
+        stepAcc[k] -= (float)d * per;
+        auto own = [&](uint8_t v, int tp) { return v == 255 ? (int)std::lround(proc.param(pidx(sel(), tp))->get() * 127.0f) : (int)v; };
+        switch (s.step) {
+        case ST_NOTE: x->note = (uint8_t)juce::jlimit(0, 127, own(x->note, TP_T_NOTE) + d); break;
+        case ST_VEL: x->vel = (uint8_t)juce::jlimit(1, 127, own(x->vel, TP_T_VEL) + d); break;
+        case ST_LEN: x->len = (uint8_t)juce::jlimit(0, 127, own(x->len, TP_T_LEN) + d); break;
+        case ST_SLIDE: x->slide = d > 0 ? 1 : 0; break;
+        case ST_COND: {
+            const auto &l = condList();
+            const auto c = l[(size_t)juce::jlimit(0, (int)l.size() - 1, condIndex(x->cond, x->condA, x->condB) + d)];
+            x->condA = c.a, x->condB = c.b, x->cond = c.cond;
+            break;
+        }
+        case ST_RTRG: {
+            int r = rtrIndex(*x);
+            r = r == 0 && d > 0 ? 13 : juce::jlimit(0, 17, r + d);   /* (switched on at 1/32) */
+            if (r > 0) x->rtrRate = (uint8_t)(r - 1);
+            x->retrig = r > 0;
+            break;
+        }
+        case ST_RLEN: x->rtrLen = (uint8_t)juce::jlimit(1, 64, x->rtrLen + d); break;
+        default: x->rtrVel = (int8_t)juce::jlimit(-127, 127, x->rtrVel + d * 4); break;
+        }
+        if (x->type == TRIG_NONE && s.step != ST_SLIDE) x->type = TRIG_NOTE;
+        return;
+    }
     if (s.param < 0)
         return;
     turnSlot = k, turnUntil = juce::Time::getMillisecondCounter() + 900;
@@ -1608,6 +1725,22 @@ void Panel::turn(int k, float dy, bool fine, bool)
 void Panel::resetSlot(int k)
 {
     const auto s = slot(k);
+    if (s.step > 0) {
+        if (auto *x = heldStepPtr()) {
+            const Step d;
+            switch (s.step) {
+            case ST_NOTE: x->note = d.note; break;
+            case ST_VEL: x->vel = d.vel; break;
+            case ST_LEN: x->len = d.len; break;
+            case ST_SLIDE: x->slide = 0; break;
+            case ST_COND: x->cond = C_NONE; break;
+            case ST_RTRG: x->retrig = 0; break;
+            case ST_RLEN: x->rtrLen = d.rtrLen; break;
+            default: x->rtrVel = 0; break;
+            }
+        }
+        return;
+    }
     if (s.param < 0)
         return;
     if (auto *st = heldStepPtr(); st != nullptr && s.tp >= 0) {
@@ -1790,6 +1923,9 @@ void Panel::poll()
             if (k->grey || k->litNow > 0.01f || k->icon == 1 || k->icon == 2) k->repaint();
         repaint(juce::Rectangle<int>((int)L::LED_X[0] - 12, (int)L::LED_Y[0] - 12, (int)(L::LED_X[3] - L::LED_X[0]) + 24, (int)(L::LED_Y[1] - L::LED_Y[0]) + 24));
     }
+    if (pageDownAt != 0 && juce::Time::getMillisecondCounter() - pageDownAt > 250) proc.engine().fill.store(true);
+    if (stepPage > 0 && stepPage * 16 >= trackLength()) stepPage = 0, heldStep = -1;   /* (a shorter track picked) */
+    if (page >= P_SYN2 && page <= P_SYN4 && page - P_SYN1 >= synPages()) page = P_SYN1;   /* (a machine with fewer pages) */
     auto &e = proc.engine();
     const auto &ts = e.pat[e.patIndex.load()].t[sel()];
     const int now = e.stepNow[sel()].load();

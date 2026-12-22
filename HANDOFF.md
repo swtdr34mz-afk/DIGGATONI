@@ -1,5 +1,13 @@
 # HANDOFF - DIGGATONI (in the spirit of the Digitone II)
 
+## 22.12.2026: Bugs bei der Wiedergabe (nach 1.1)
+- Sequencer: Blöcke schließen nahtlos an (`Engine::process`: eigene Uhr `clock`, folgt dem Host weich; vorher doppelte/fehlende Trigs an Blockgrenzen). Test mit vier Host-Arten.
+- MONO-Klick weg (Ausklang der übernommenen Stimme), CPU etwa halbiert (`Voice::Memo`, Filter-Koeffizient alle 8 Samples).
+- Prüfungen vor jedem Release: `DG_MANUALTEST=1 DiggatoniShot x.png` (Handbuch, 363 Punkte), `DG_KITTEST=1`, `tools/soak.cpp` (Zufall, mit ASan).
+- Neu: Trig-Conditions/Retrig je Step (TRIG-Seite bei gehaltenem Step, SEQ-Rechtsklick), CC 74, Rampen auf allen Pegeln, PAN live.
+- Verdacht: HERZRASEN und ENDEGELÄNDE haben dieselbe Block-Rechnung im Sequencer (noch nicht geprüft).
+
+
 ## Stand 21.12.2026 spätabends: FM TONE neu (nur diese Maschine)
 - `dsp/FmTone.h` neu geschrieben nach dem gemessenen Verhalten des DN2. Vergleich mit dem echten DSP-Code: 34 Einstellungen, im Mittel 0,4 dB Terzabstand (Ausnahme: hohes FDBK = Rauschen). Vergleich mit der C0PYC4T-Aufnahme: 24 Zufallsklänge 2,1 dB (vorher 23,5); gleiche Einstellung 3,9 dB, der DN2 gegen sich selbst 4,4 dB (freie Phasen).
 - WICHTIG für die anderen Maschinen: Die CCs der Aufnahme sind Rohwerte (HARM und OFFSET: Mitte 63, nicht 64; Ratios: Listenplatz, geklemmt). `tools/dn2/export.py` rechnet das jetzt richtig.

@@ -80,6 +80,8 @@ private:
     std::unique_ptr<td::Engine> eng = std::make_unique<td::Engine>();
     std::vector<juce::AudioParameterFloat *> ps;
     double sr = 48000.0, ownPpq = 0.0;
+    double hostCount = 0.0;   /* the position while the host tells none */
+    bool hostWas = false;
     bool ownWas = false;
     std::atomic<int> auditionReq{0};
     juce::AbstractFifo fifo{64};

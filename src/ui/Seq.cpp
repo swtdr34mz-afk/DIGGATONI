@@ -126,6 +126,9 @@ void Seq::paint(juce::Graphics &g)
             bool anyLock = false;
             for (const auto &l : st.lock) anyLock = anyLock || l.p != 255;
             if (anyLock) { g.setColour(YEL.withAlpha(aa)); g.fillRect(r.getRight() - 9.0f, r.getY() + 4.0f, 5.0f, 5.0f); }
+            if (st.type == TRIG_NOTE && (st.cond != C_NONE || st.retrig))   /* a condition, a retrig: a word on the step */
+                dotText(g, st.cond != C_NONE ? juce::String(condText(st.cond, st.condA, st.condB)) : "R" + juce::String((int)RTR_RATES[juce::jmin<int>(st.rtrRate, 16)]),
+                        r.reduced(5.0f, 6.0f).removeFromBottom(12.0f), 9.0f, juce::Colour(0xff0a0d10).withAlpha(aa), juce::Justification::centred, true);
             if (st.slide) { g.setColour(SAND.withAlpha(aa)); g.fillRect(r.getX() + 4.0f, r.getY() + 4.0f, 9.0f, 2.0f); }
             if (s == now && proc.engine().stepNow[t].load() >= 0 && (proc.ownPlay.load() || proc.hostPlaying.load())) {
                 juce::Path n;
@@ -186,12 +189,36 @@ void Seq::stepMenu(int t, int s)
     m.addItem(2, "Slide", true, st.slide != 0);
     m.addItem(3, "Trigless lock", st.type != TRIG_LOCK);
     m.addItem(4, "Velocity: track's default", st.vel != 255);
+    juce::PopupMenu c, pc, ab, fp, ge, rt, rl;
+    const auto &cl = condList();
+    const int cur = condIndex(st.cond, st.condA, st.condB);
+    for (int i = 0; i < (int)cl.size(); ++i) {
+        auto &to = cl[(size_t)i].cond == C_PCT ? pc : cl[(size_t)i].cond == C_AB ? ab : cl[(size_t)i].cond == C_FILLPCT ? fp
+                   : cl[(size_t)i].cond == C_GE || cl[(size_t)i].cond == C_LT ? ge : c;
+        to.addItem(1000 + i, i == 0 ? juce::String("None") : juce::String(condText(cl[(size_t)i].cond, cl[(size_t)i].a, cl[(size_t)i].b)), true, i == cur);
+    }
+    c.addSubMenu("Probability", pc), c.addSubMenu("A:B", ab), c.addSubMenu("FILL with probability", fp), c.addSubMenu("From / until loop N", ge);
+    m.addSubMenu("Condition" + (cur ? ": " + juce::String(condText(st.cond, st.condA, st.condB)) : juce::String()), c);
+    rt.addItem(2000, "Off", true, !st.retrig);
+    for (int i = 0; i < 17; ++i) rt.addItem(2001 + i, "1/" + juce::String((int)RTR_RATES[i]), true, st.retrig && st.rtrRate == i);
+    m.addSubMenu("Retrig", rt);
+    for (int q : {2, 4, 8, 12, 16, 32, 64}) rl.addItem(2100 + q, juce::String((float)q * 0.25f, 1) + " steps", true, st.rtrLen == q);
+    m.addSubMenu("Retrig length", rl);
     m.addItem(5, "Clear locks");
     m.addItem(6, "Clear");
     juce::Component::SafePointer<Seq> self(this);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self, t, s](int r) {
         if (self == nullptr || r <= 0) return;
         Step &x = self->seq(t).s[s];
+        if (r >= 1000) {
+            if (x.type == TRIG_NONE) x.type = TRIG_NOTE;
+            if (r < 2000) { const auto d = condList()[(size_t)(r - 1000)]; x.condA = d.a, x.condB = d.b, x.cond = d.cond; }
+            else if (r == 2000) x.retrig = 0;
+            else if (r < 2100) x.rtrRate = (uint8_t)(r - 2001), x.retrig = 1;
+            else x.rtrLen = (uint8_t)(r - 2100);
+            self->repaint();
+            return;
+        }
         switch (r) {
         case 1: x.accent = x.accent ? 0 : 1; break;
         case 2: x.slide = x.slide ? 0 : 1; break;

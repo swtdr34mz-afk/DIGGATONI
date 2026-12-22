@@ -93,6 +93,16 @@ public:
     float bpm = 120.0f;      /* the tempo (FM TONE's envelope delays) */
 
 private:
+    /* a function of a knob costs once, not at every sample: the same argument gives the last result */
+    struct Memo {
+        float a = std::nanf(""), r = 0.0f;
+        template <class F> float operator()(float x, F f) { return x == a ? r : (a = x, r = f(x)); }
+    } mm[40];
+    float fltG = 0.0f, fltStep = 0.0f, fltFc = 1000.0f, fltOct = -1.0e9f;   /* the filter's coefficient, ramped over 8 samples */
+    int fltCnt = 0;
+    float swInc[6] = {};
+    int swCnt = 0;
+    float outL = 0, outR = 0, tailL = 0, tailR = 0;   /* a voice taken over by a new note: its last value fades (no click) */
     float sr = 48000.0f, dt = 1.0f / 48000.0f;
     int mach = M_FMTONE, fmach = FM_MULTI;
     float k[NKNOB] = {};
@@ -124,7 +134,8 @@ private:
     Svf bwH, bwL;
     float srrPh = 0, srrHold = 0;
     float odPrev = 0;
-    float panL = 1, panR = 1;
+    float gainL = 0, gainR = 0, fltRes = 0, fltTyp = 0;
+    bool fresh = true;            /* (a new note: the ramps start where the knobs are) */
     float sourceTick();
     float fmTone();
     float fmDrum();

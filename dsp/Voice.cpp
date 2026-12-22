@@ -186,6 +186,8 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
 {
     mach = std::clamp(machine, 0, NMACH - 1);
     fmach = std::clamp(filterMachine, 0, NFMACH - 1);
+    tailL = on ? outL : 0.0f, tailR = on ? outR : 0.0f, outL = tailL, outR = tailR;
+    fltOct = -1.0e9f, fltCnt = 0, swCnt = 0;
     setKnobs(knobs);
     note = nt, vel = v, age = 0.0f;
     rng = seed ? seed : 1u;
@@ -264,9 +266,7 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
     aHoldLeft = 0.0f;
     bwH.reset(), bwL.reset();
     srrPh = 0.0f, srrHold = 0.0f, odPrev = 0.0f;
-    const float pan = bip(k[32 + VP_PAN]);
-    panL = std::cos((pan + 1.0f) * 0.25f * PI) * 1.41421356f;
-    panR = std::sin((pan + 1.0f) * 0.25f * PI) * 1.41421356f;
+    fresh = true;
 }
 
 /* ------------------------------------------------------------------------------------------- FM TONE --- */
@@ -309,9 +309,9 @@ float Voice::fmDrum()
 {
     const float t = age;
     /* TUNE in semitones around the note, as measured: 64 the note itself, 32 two and a half octaves down, 127 five up */
-    const float f0 = noteHz(note + std::clamp(k[0] * 127.0f - 64.0f, -60.0f, 60.0f));
+    const float f0 = mm[0](note + std::clamp(k[0] * 127.0f - 64.0f, -60.0f, 60.0f), [](float x) { return noteHz(x); });
     const float stim = 0.002f + 0.3f * k[1] * k[1];
-    const float f = f0 * (1.0f + k[2] * k[2] * 10.0f * std::exp(-t / stim));
+    const float f = f0 * (1.0f + k[2] * k[2] * 10.0f * (k[2] > 0.0f ? std::exp(-t / stim) : 0.0f));
     const float ra = RATIO_AB[listIndex(k[10], NRATIO_AB)], rb = RATIO_AB[listIndex(k[14], NRATIO_AB)];
     ph[0] += (double)(f * dt);
     ph[1] += (double)(f * ra * dt);
@@ -320,7 +320,7 @@ float Voice::fmDrum()
         ph[i] -= std::floor(ph[i]);
     /* the modulators' decays (to their END) */
     const float dA = (0.005f + 2.0f * k[8] * k[8]) * TUNE[7], dB = (0.005f + 2.0f * k[12] * k[12]) * TUNE[7];
-    const float eA = k[9] + (1.0f - k[9]) * std::exp(-t / dA), eB = k[13] + (1.0f - k[13]) * std::exp(-t / dB);
+    const float eA = k[9] + (1.0f - k[9]) * (k[11] > 0.0f ? std::exp(-t / dA) : 0.0f), eB = k[13] + (1.0f - k[13]) * (k[15] > 0.0f ? std::exp(-t / dB) : 0.0f);
     const float ia = eA * k[11] * k[11] * 9.0f * TUNE[6], ib = eB * k[15] * k[15] * 9.0f * TUNE[6];
     const float hc = k[4], hab = k[5];
     const float fbAmt = k[6] * k[6] * 2.0f * (fb[0] + fb[1]) * 0.5f;
@@ -341,6 +341,8 @@ float Voice::fmDrum()
     const float dec = 0.01f + 4.0f * k[17] * k[17] * k[17];
     const float env = t < hold ? 1.0f : std::exp(-(t - hold) / (dec * 0.25f));
     body = c * env * k[19];
+    float out = body;
+    if (k[31] > 0.0f) {
     /* the noise: HOLD, DECAY, through its base-width, as grains, ring-modulated by the body */
     float n = noise();
     if (k[30] > 0.0f) {
@@ -351,16 +353,17 @@ float Voice::fmDrum()
     }
     n = n * (1.0f - k[21]) + n * c * 2.0f * k[21];
     {
-        const float lo = 20.0f * std::pow(1000.0f, k[28]);
-        const float hi = std::min(sr * 0.45f, lo * std::exp2(k[29] * 10.0f));
+        const float lo = 20.0f * mm[1](k[28], [](float x) { return std::pow(1000.0f, x); });
+        const float hi = std::min(sr * 0.45f, lo * mm[2](k[29], [](float x) { return std::exp2(x * 10.0f); }));
         float l1, b1, h1, l2, b2, h2;
-        nf1.tick(n, std::tan(PI * std::min(lo, sr * 0.45f) / sr), 1.4f, l1, b1, h1);
-        nf2.tick(h1, std::tan(PI * hi / sr), 1.4f, l2, b2, h2);
+        nf1.tick(n, mm[3](PI * std::min(lo, sr * 0.45f) / sr, [](float x) { return std::tan(x); }), 1.4f, l1, b1, h1);
+        nf2.tick(h1, mm[4](PI * hi / sr, [](float x) { return std::tan(x); }), 1.4f, l2, b2, h2);
         n = l2;
     }
     const float nh = k[24] * k[24] * 0.5f, nd = 0.005f + 2.0f * k[25] * k[25] * k[25];
     nEnv = t < nh ? 1.0f : std::exp(-(t - nh) / (nd * 0.3f));
-    float out = body + n * nEnv * k[31] * k[31] * 1.4f;
+    out += n * nEnv * k[31] * k[31] * 1.4f;
+    }
     /* the transient (TRAN picks one of TR_NUM, TLEV its level; at full TLEV as loud as on the DN2 recording) */
     if (trp.active())
         out += trp.tick() * k[27];
@@ -456,8 +459,8 @@ float Voice::waveTone()
     auto semis = [](float v) { return std::clamp(std::floor(v * 127.0f - 64.0f + 0.5f), -60.0f, 60.0f); };
     const float t1 = semis(k[0]) + bip(k[8]), t2 = semis(k[4]) + bip(k[12]);
     const int mod = listIndex(k[10], 4);   /* OFF, RING, RING FIXED, SYNC */
-    const float fq1 = noteHz(note + t1 + drift[0] / 100.0f);
-    const float fq2 = mod == 2 ? noteHz(60.0f + t2) : noteHz(note + t2 + drift[1] / 100.0f);
+    const float fq1 = mm[5](note + t1 + drift[0] / 100.0f, [](float x) { return noteHz(x); });
+    const float fq2 = mod == 2 ? mm[6](60.0f + t2, [](float x) { return noteHz(x); }) : mm[6](note + t2 + drift[1] / 100.0f, [](float x) { return noteHz(x); });
     /* two times over-sampled: the warped shapes have edges */
     float out = 0.0f;
     for (int os = 0; os < 2; ++os) {
@@ -505,11 +508,11 @@ float Voice::waveTone()
             o1 *= o2;
         out += 0.5f * (o1 * k[3] + o2 * k[7]);
     }
+    if (k[19] > 0.0f) {
     /* the noise part: attack, hold, decay; grains, tuned or sample & hold */
     const float t = age;
-    const float na = envT(k[16]) * 0.5f, nh = k[17] >= 0.99f ? 1e9f : envT(k[17]) * 0.5f, nd = envT(k[18]) * 0.5f;
+    const float na = mm[7](k[16], [](float x) { return envT(x); }) * 0.5f, nh = k[17] >= 0.99f ? 1e9f : mm[8](k[17], [](float x) { return envT(x); }) * 0.5f, nd = mm[9](k[18], [](float x) { return envT(x); }) * 0.5f;
     nEnv = t < na ? t / na : (t < na + nh ? 1.0f : std::exp(-(t - na - nh) / std::max(0.001f, nd * 0.3f)));
-    if (k[19] > 0.0f) {
         float n = noise();
         const int type = listIndex(k[22], 3);
         if (type == 0) {   /* GRAIN: CHAR thins it out, from full noise (0) to a few grains (127) - as measured */
@@ -525,16 +528,16 @@ float Voice::waveTone()
                 shPh -= 1.0f, shH = n;
             n = shH;
         }
-        const float lo = 20.0f * std::pow(1000.0f, k[20]);
-        const float hi = std::min(sr * 0.45f, lo * std::exp2(k[21] * 10.0f));
+        const float lo = 20.0f * mm[10](k[20], [](float x) { return std::pow(1000.0f, x); });
+        const float hi = std::min(sr * 0.45f, lo * mm[11](k[21], [](float x) { return std::exp2(x * 10.0f); }));
         float l1, b1, h1;
-        nf2.tick(n, std::tan(PI * std::min(lo, sr * 0.45f) / sr), 1.4f, l1, b1, h1);
+        nf2.tick(n, mm[12](PI * std::min(lo, sr * 0.45f) / sr, [](float x) { return std::tan(x); }), 1.4f, l1, b1, h1);
         n = h1;
         if (hi < sr * 0.44f) {   /* (the width's top: a gentle one-pole) */
             prevOut += (n - prevOut) * (1.0f - std::exp(-TWO_PI * hi / sr));
             n = prevOut;
         }
-        out += n * nEnv * 4.0f * std::pow(k[19], 3.2f) * TUNE[5];   /* (level and curve as measured) */
+        out += n * nEnv * 4.0f * mm[13](k[19], [](float x) { return std::pow(x, 3.2f); }) * TUNE[5];   /* (level and curve as measured) */
     }
     return out;
 }
@@ -544,9 +547,24 @@ float Voice::swarmer()
 {
     const float base = note + bip(k[0]) * 12.0f;
     const int oct = listIndex(k[4], 5) - 2;
-    const float fMain = noteHz(base + 12.0f * (float)oct);
+    const float fMain = mm[14](base + 12.0f * (float)oct, [](float x) { return noteHz(x); });
+    /* the swarm's steps, 6000 times a second (ANIM is slow); N.MOD shakes all six at every sample */
+    if (swCnt <= 0) {
+        swCnt = 8;
+        const float f = mm[15](base, [](float x) { return noteHz(x); }) * dt * 0.5f;
+        for (int i = 0; i < 6; ++i) {
+            static const float spread[6] = {-1.0f, -0.6f, -0.25f, 0.25f, 0.6f, 1.0f};
+            animPh[i] += 8.0f * dt * (0.05f + 3.0f * k[6] * k[6]) * (0.6f + 0.15f * (float)i);
+            if (animPh[i] >= 1.0f)
+                animPh[i] -= 1.0f;
+            const float wob = std::sin(TWO_PI * animPh[i]) * k[6];
+            swInc[i] = f * std::exp2((spread[i] + 0.35f * wob) * 70.0f * k[2] * k[2] / 1200.0f);
+        }
+    }
+    --swCnt;
     float out = 0.0f;
     const float n = noise() * k[7] * k[7];
+    const float shake = k[7] > 0.0f ? std::exp2(n * 40.0f / 1200.0f) : 1.0f;
     for (int os = 0; os < 2; ++os) {
         /* the main oscillator */
         const float dm = fMain * dt * 0.5f;
@@ -555,14 +573,8 @@ float Voice::swarmer()
         const float main = morph(k[5] * 0.75f, (float)ph[6], dm);
         /* the swarm: six around the note, drifting (ANIM) */
         float sw = 0.0f;
-        static const float spread[6] = {-1.0f, -0.6f, -0.25f, 0.25f, 0.6f, 1.0f};
         for (int i = 0; i < 6; ++i) {
-            animPh[i] += dt * 0.5f * (0.05f + 3.0f * k[6] * k[6]) * (0.6f + 0.15f * (float)i);
-            if (animPh[i] >= 1.0f)
-                animPh[i] -= 1.0f;
-            const float wob = std::sin(TWO_PI * animPh[i]) * k[6];
-            const float cents = (spread[i] + 0.35f * wob) * 70.0f * k[2] * k[2] + n * 40.0f;
-            const float d = noteHz(base) * std::exp2(cents / 1200.0f) * dt * 0.5f;
+            const float d = swInc[i] * shake;
             ph[i] += (double)d;
             ph[i] -= std::floor(ph[i]);
             sw += morph(0.5f + k[1] * 0.25f, (float)ph[i], d);
@@ -647,23 +659,34 @@ float Voice::filterTick(float x)
         fDelLeft -= dt;
     else {
         if (fst == 0) {
-            const float a = envT(v[VP_F_ATK]);
+            const float a = mm[16](v[VP_F_ATK], [](float x) { return envT(x); });
             fenv = a <= 0.0f ? 1.0f : fenv + dt / a;
             if (fenv >= 1.0f)
                 fenv = 1.0f, fst = 1;
         } else if (fst == 1) {
-            fenv = v[VP_F_SUS] + (fenv - v[VP_F_SUS]) * co(envT(v[VP_F_DEC]) * 0.3f, sr);
+            fenv = v[VP_F_SUS] + (fenv - v[VP_F_SUS]) * mm[17](v[VP_F_DEC], [this](float x) { return co(envT(x) * 0.3f, sr); });
         }
         if (!gate && fst < 3)
             fst = 3;
         if (fst == 3)
-            fenv *= co(envT(v[VP_F_REL]) * 0.3f, sr);
+            fenv *= mm[18](v[VP_F_REL], [this](float x) { return co(envT(x) * 0.3f, sr); });
     }
-    const float oct = std::log2(20.0f) + v[VP_F_FRQ] * std::log2(1000.0f) + bip(v[VP_F_ENV]) * 8.0f * fenv +
+    const float oct = 4.3219281f + v[VP_F_FRQ] * 9.9657843f + bip(v[VP_F_ENV]) * 8.0f * fenv +
                       (note - 60.0f) / 12.0f * v[VP_F_KEY];
-    const float fc = std::clamp(std::exp2(oct), 16.0f, sr * 0.45f);
-    const float g = std::tan(PI * fc / sr);
-    const float res = v[VP_F_RES];
+    if (fltCnt > 0) {
+        fltG += fltStep, --fltCnt;
+    } else if (oct != fltOct) {
+        const bool jump = fltOct < -1.0e8f;
+        fltOct = oct, fltFc = std::clamp(std::exp2(oct), 16.0f, sr * 0.45f);
+        const float to = std::tan(PI * fltFc / sr);
+        if (jump)
+            fltG = to;
+        else
+            fltStep = (to - fltG) * 0.125f, fltG += fltStep, fltCnt = 7;
+    }
+    const float fc = fltFc, g = fltG;
+    fltRes += (v[VP_F_RES] - fltRes) * 0.01f, fltTyp += (v[VP_F_TYP] - fltTyp) * 0.01f;
+    const float res = fltRes;
     switch (fmach) {
     case FM_LP4: {   /* four poles with the feedback through a soft clip: the classic warm one */
         const float a = g / (1.0f + g);
@@ -696,7 +719,7 @@ float Voice::filterTick(float x)
         return (x + combLp) * 0.6f;
     }
     case FM_EQ: {   /* a peak: GAIN in RES (+-18 dB), Q in TYPE */
-        const float gain = std::exp2(bip(res) * 3.0f);
+        const float gain = mm[19](res, [](float x) { return std::exp2(bip(x) * 3.0f); });
         const float q = 0.3f + v[VP_F_TYP] * 8.0f;
         float l, b, h;
         f1.tick(x, g, 1.0f / q, l, b, h);
@@ -705,7 +728,7 @@ float Voice::filterTick(float x)
     default: {   /* MULTI-MODE: low pass, band pass, high pass in between */
         float l, b, h;
         f1.tick(x, g, 2.0f - 1.96f * res, l, b, h);
-        const float tp = v[VP_F_TYP];
+        const float tp = fltTyp;
         return tp < 0.5f ? l * (1.0f - 2.0f * tp) + b * 2.0f * tp : b * (2.0f - 2.0f * tp) + h * (2.0f * tp - 1.0f);
     }
     }
@@ -732,17 +755,26 @@ void Voice::render(float *L, float *R, int n)
     auto ampT = [](float x) { return x < 0.003f ? 0.0f : 0.0145f * std::pow(165.5f, (x - 0.189f) / 0.811f); };
     const float decCo = co(ampT(v[VP_A_DEC]), sr), relCo = co(ampT(v[VP_A_REL]), sr);
     const float od = v[VP_X_OVR], odG = 1.0f + od * od * 30.0f;
+    const float odN = 1.0f / std::tanh(std::min(odG, 3.0f));
     const bool odPost = v[VP_X_ODRT] > 0.5f, srrPost = v[VP_X_SRRT] > 0.5f;
     const float srrStep = 1.0f + v[VP_X_SRR] * v[VP_X_SRR] * 63.0f;
     const float bits = v[VP_X_BR] < 0.005f ? 0.0f : std::exp2(16.0f - 15.0f * v[VP_X_BR]);
     const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * velGain(vel);   /* (headroom: sixteen tracks share the mix) */
+    /* the level and the place, ramped over this stretch: a turned knob, an LFO on VOL or PAN moves without steps */
+    const float pan = bip(v[VP_PAN]);
+    const float toL = vol * mm[20](pan, [](float x) { return std::cos((x + 1.0f) * 0.25f * PI) * 1.41421356f; });
+    const float toR = vol * mm[21](pan, [](float x) { return std::sin((x + 1.0f) * 0.25f * PI) * 1.41421356f; });
+    if (fresh)
+        gainL = toL, gainR = toR, fltRes = v[VP_F_RES], fltTyp = v[VP_F_TYP], fresh = false;
+    const float stL = (toL - gainL) / (float)n, stR = (toR - gainR) / (float)n;
+    const float tailCo = std::exp(-1.0f / (0.0015f * sr));
     for (int i = 0; i < n; ++i) {
         float x = sourceTick();
         age += dt;
         auto drive = [&](float s) {
             if (od <= 0.0f)
                 return s;
-            return std::tanh(s * odG) / std::tanh(std::min(odG, 3.0f)) ;
+            return std::tanh(s * odG) * odN;
         };
         auto crush = [&](float s) {
             if (srrStep > 1.001f) {
@@ -799,9 +831,12 @@ void Voice::render(float *L, float *R, int n)
             ast = 3;
         if (mach == M_FMDRUM && !adsr && ast == 1 && !holdNote && aHoldLeft <= 0.0f)
             ast = 2;
-        const float y = x * aenv * vol;
-        L[i] += y * panL;
-        R[i] += y * panR;
+        const float y = x * aenv;
+        gainL += stL, gainR += stR;
+        outL = y * gainL + tailL, outR = y * gainR + tailR;
+        tailL *= tailCo, tailR *= tailCo;
+        L[i] += outL;
+        R[i] += outR;
     }
     if ((ast >= 2 && aenv < 1.0e-4f) || age > 60.0f || !std::isfinite(aenv))
         on = false;

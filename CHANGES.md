@@ -1,4 +1,12 @@
 ## Unreleased
+- Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size. Every step now plays exactly once.
+- Fixed: MONO tracks clicked when the next note came.
+- About half the CPU load: full patterns with all sixteen tracks no longer crackle.
+- Fixed: rare random clicks (or a crash) from the chorus and the delay.
+- Fixed: steps while turning levels, chorus depth, compressor, reverb shelving, volume. PAN now moves notes that already sound, LFOs included.
+- New: trig conditions and retrigs. Hold a step and open TRIG: NOTE, VEL, LEN, SLIDE, COND, RETRIG, its length and velocity, for that step alone. Also on a right click in the SEQ view.
+- New: MIDI CC 74 moves the cutoff around its knob, on each track's channel.
+- PAGE steps through the pages while it plays (held: FILL), + and - change a held step's note, TAP TEMPO works without FUNC, SYN skips empty pages, Shift + drag is fine too.
 
 ## 1.1
 - FM TONE rebuilt from the ground up: algorithms, ratios, HARM, detune, feedback, envelopes, delays and key tracking follow the Digitone II's own curves, checked knob by knob. INIT is now the original's bare sine.

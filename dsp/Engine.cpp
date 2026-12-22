@@ -15,6 +15,28 @@ const float SPEED_VALUES[7] = {0.125f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
 const uint8_t RTR_RATES[17] = {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80};
 const char *const COND_NAME[NCOND] = {"---", "%", "FILL", "!FILL", "PRE", "!PRE", "NEI", "!NEI", "1ST", "!1ST", "A:B", "FIL%", ">=", "<"};
 
+const std::vector<CondDef> &condList()
+{
+    static const std::vector<CondDef> l = [] {
+        std::vector<CondDef> v{{C_NONE, 0, 0}};
+        for (int i = 0; i < 21; ++i) v.push_back({C_PCT, (uint8_t)i, 0});
+        for (uint8_t c : {C_FILL, C_NFILL, C_PRE, C_NPRE, C_NEI, C_NNEI, C_1ST, C_N1ST}) v.push_back({c, 0, 0});
+        for (int b = 2; b <= 8; ++b)
+            for (int a = 1; a <= b; ++a) v.push_back({C_AB, (uint8_t)a, (uint8_t)b});
+        for (int i = 0; i < 21; ++i) v.push_back({C_FILLPCT, (uint8_t)i, 0});
+        for (int i = 2; i <= 8; ++i) v.push_back({C_GE, (uint8_t)i, 0});
+        for (int i = 2; i <= 8; ++i) v.push_back({C_LT, (uint8_t)i, 0});
+        return v;
+    }();
+    return l;
+}
+int condIndex(uint8_t cond, uint8_t a, uint8_t b)
+{
+    const auto &l = condList();
+    for (size_t i = 0; i < l.size(); ++i)
+        if (l[i].cond == cond && (l[i].a == a || cond == C_NONE) && (l[i].b == b || cond != C_AB)) return (int)i;
+    return 0;
+}
 std::string condText(uint8_t cond, uint8_t a, uint8_t b)
 {
     char t[16];
@@ -183,6 +205,8 @@ float lfoWave(int w, float ph, float &rnd)
 
 Engine::Engine()
 {
+    for (auto &c : cutMod)
+        c.store(0.0f);
     const auto &ps = params();
     param.resize(ps.size());
     for (size_t i = 0; i < ps.size(); ++i)
@@ -273,8 +297,8 @@ void Engine::schedule(int n, const Transport &tr)
         return;
     }
     const Pattern &P = pat[patIndex.load()];
-    const double bps = tr.bpm / 60.0 / sr;
-    const double p0 = tr.ppq - patStart, p1 = p0 + bps * n;   /* (from the pattern's start) */
+    const double p0 = tr.ppq - patStart, p1 = tr.end - patStart;   /* (from the pattern's start) */
+    const double bps = std::max(1.0e-12, (p1 - p0) / n);
     const float swing = 0.5f + gp(G_SWING) * 0.3f;
     for (int t = 0; t < NTR; ++t) {
         const TrackSeq &ts = P.t[t];
@@ -299,7 +323,7 @@ void Engine::schedule(int n, const Transport &tr)
             if (tm >= segLimit)
                 continue;
             if (tm >= p0 && tm < p1)
-                evs.push_back({(int)((tm - p0) / bps), t, i, k, 1.0f, false});
+                evs.push_back({std::min(n - 1, (int)((tm - p0) / bps)), t, i, k, 1.0f, false});
             if (s.type == TRIG_NOTE && s.retrig) {
                 const double every = 4.0 / RTR_RATES[std::min<int>(s.rtrRate, 16)];
                 const double span = std::max(1, (int)s.rtrLen) * 0.25 * stepLen;
@@ -310,7 +334,7 @@ void Engine::schedule(int n, const Transport &tr)
                     if (tj < p0)
                         continue;
                     const float curve = 1.0f + (float)s.rtrVel / 127.0f * (float)(j * every / span);
-                    evs.push_back({(int)((tj - p0) / bps), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
+                    evs.push_back({std::min(n - 1, (int)((tj - p0) / bps)), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
                 }
             }
         }
@@ -538,6 +562,7 @@ void Engine::knobsFor(Slot &sl, float *k, float sec)
     }
     for (int p = 0; p < NLOCKABLE; ++p)
         k[p] = std::isnan(sl.lock[p]) ? tp(t, p) : sl.lock[p];
+    k[TP_V0 + VP_F_FRQ] = clamp01(k[TP_V0 + VP_F_FRQ] + cutMod[t].load(std::memory_order_relaxed));
     const double bpm = lastBpm;
     for (int l = 0; l < 3; ++l) {
         const int b = TP_L1 + l * 8;
@@ -620,13 +645,34 @@ bool Engine::nextPattern()
     return true;
 }
 
+/* The transport. A host's position is only roughly the last one plus the block (rounded to ticks, a float, jitter): taken
+   as it is, a step on the seam of two blocks plays twice or not at all. So every block starts exactly where the last one
+   ended, and small differences are made up over the next blocks; a real jump (a loop, a click in the timeline) is followed. */
 void Engine::process(float *L, float *R, int n, const Transport &tr)
 {
+    if (n <= 0)
+        return;
     if (!tr.playing) {
         running = false;
         processSeg(L, R, n, tr);
         return;
     }
+    Transport t = tr;
+    t.bpm = std::max(5.0, tr.bpm);
+    const double len = t.bpm / 60.0 / sr * n;
+    double err = tr.ppq - clock;
+    if (!running || std::fabs(err) > 0.03 + 0.25 * len) {
+        const double grid = std::round(tr.ppq * 96.0) / 96.0;   /* (a hair past the step it starts on: that step plays) */
+        clock = std::fabs(tr.ppq - grid) < 0.002 ? grid : tr.ppq;
+        err = tr.ppq - clock;
+    }
+    t.ppq = clock;
+    t.end = clock = clock + len + std::clamp(err * std::min(1.0, n / (0.05 * sr)), -0.5 * len, 0.5 * len);
+    play(L, R, n, t);
+}
+
+void Engine::play(float *L, float *R, int n, const Transport &tr)
+{
     if (!running) {   /* starting: the song from its top, else on the pattern grid (a host can start mid-song) */
         running = true, songRep = 0, chainPos = 0;
         if (songMode.load() && songLen.load() > 0) {
@@ -641,28 +687,30 @@ void Engine::process(float *L, float *R, int n, const Transport &tr)
         loopEnd = patStart + patQuarters(patIndex.load());
         wasPlaying = false;
     }
-    if (tr.ppq < patStart - 1.0e-9 || tr.ppq > loopEnd + 1.0) {   /* (the host jumped) */
+    if (tr.ppq < patStart - 1.0e-6 || tr.ppq > loopEnd + 1.0) {   /* (the host jumped) */
         const double Q = patQuarters(patIndex.load());
         patStart = std::floor(tr.ppq / Q + 1.0e-9) * Q, loopEnd = patStart + Q;
         wasPlaying = false;
     }
-    const double bps = tr.bpm / 60.0 / sr;
-    const int b = (int)std::ceil((loopEnd - tr.ppq) / bps - 1.0e-6);
-    if (b < n) {   /* a loop of the pattern ends in this block: maybe another pattern from here */
+    if (tr.end > loopEnd) {   /* a loop of the pattern ends in this block: maybe another pattern from here */
         const bool change = songMode.load() || patNext.load() >= 0 || chainLen.load() > 1;
-        const double end = loopEnd;
-        if (b > 0) {
-            segLimit = change ? end - patStart : 1.0e18;   /* (the old pattern plays nothing past its end) */
-            processSeg(L, R, b, tr);
+        const double end = std::max(loopEnd, tr.ppq);
+        const int at = std::clamp((int)std::lround((end - tr.ppq) / (tr.end - tr.ppq) * n), 0, n);
+        Transport a = tr, b = tr;
+        a.end = b.ppq = end;
+        if (at > 0) {
+            segLimit = change ? loopEnd - patStart : 1.0e18;   /* (the old pattern plays nothing past its end) */
+            processSeg(L, R, at, a);
             segLimit = 1.0e18;
         }
-        const int at = std::max(0, b);
+        const double was = loopEnd;
         if (nextPattern())
-            patStart = end;
-        loopEnd = end + patQuarters(patIndex.load());
-        Transport t2 = tr;
-        t2.ppq = tr.ppq + bps * at;
-        process(L + at, R + at, n - at, t2);
+            patStart = was;
+        loopEnd = was + patQuarters(patIndex.load());
+        if (at < n)
+            play(L + at, R + at, n - at, b);
+        else
+            clock = end;   /* (the rest, less than a sample, belongs to the next block) */
         return;
     }
     processSeg(L, R, n, tr);
@@ -816,8 +864,8 @@ void Engine::arpTick(int t)
 
 void Engine::arpSchedule(int n, const Transport &tr)
 {
-    const double bps = std::max(20.0, tr.bpm) / 60.0 / sr;
-    const double q0 = tr.playing ? tr.ppq : arpClock, q1 = q0 + bps * n;
+    const double q0 = tr.playing ? tr.ppq : arpClock, q1 = tr.playing ? tr.end : q0 + std::max(20.0, tr.bpm) / 60.0 / sr * n;
+    const double bps = std::max(1.0e-12, (q1 - q0) / n);
     for (int t = 0; t < NTR; ++t) {
         Arp &a = arp[t];
         if (!arpOn(t)) {
@@ -831,7 +879,7 @@ void Engine::arpSchedule(int n, const Transport &tr)
             a.next = tr.playing ? std::ceil(q0 / div - 1.0e-6) * div : q0;
         for (int g = 0; g < 64 && a.next < q1; ++g, a.next += div)
             if (a.next >= q0 - 1.0e-9)
-                evs.push_back({(int)std::max(0.0, (a.next - q0) / bps), t, -1, 0, 1.0f, false});
+                evs.push_back({std::min(n - 1, (int)std::max(0.0, (a.next - q0) / bps)), t, -1, 0, 1.0f, false});
     }
     if (!tr.playing)
         arpClock = q1;
@@ -840,7 +888,7 @@ void Engine::arpSchedule(int n, const Transport &tr)
 
 void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
 {
-    ppqEnd = tr.ppq + (tr.playing ? tr.bpm / 60.0 / sr * n : 0.0);
+    ppqEnd = tr.playing ? tr.end : tr.ppq;
     lastBpm = std::max(20.0, tr.bpm);
     schedule(n, tr);
     arpSchedule(n, tr);
@@ -933,8 +981,8 @@ void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
 void Engine::fxBlock(float *L, float *R, int n, double bpm)
 {
     /* the chorus: two modulated delays, its sends to the delay and the reverb */
-    const float chDep = gp(G_CHR_DEP), chSpd = 0.05f + 4.0f * gp(G_CHR_SPD) * gp(G_CHR_SPD), chWid = gp(G_CHR_WID);
-    const float chHp = lpA(freqKnob(gp(G_CHR_HPF)), sr), chVol = gp(G_CHR_VOL) / 0.79f;
+    const float tChDep = gp(G_CHR_DEP), chSpd = 0.05f + 4.0f * gp(G_CHR_SPD) * gp(G_CHR_SPD), chWid = gp(G_CHR_WID);
+    const float chHp = lpA(freqKnob(gp(G_CHR_HPF)), sr), tChVol = gp(G_CHR_VOL) / 0.79f;
     const float chToD = gp(G_CHR_DEL), chToR = gp(G_CHR_REV);
     const int chN = (int)chL.size();
     /* the delay: TIME in 128th notes */
@@ -943,23 +991,35 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         dlyTime = dTime;
     const float fdb = gp(G_DLY_FDB) * 1.05f, hpA = lpA(freqKnob(gp(G_DLY_HPF)), sr), lpAa = lpA(freqKnob(gp(G_DLY_LPF)), sr);
     const bool pp = gp(G_DLY_PP) > 0.5f;
-    const float dWid = gp(G_DLY_WID), dVol = gp(G_DLY_VOL) / 0.79f, dToR = gp(G_DLY_REV);
+    const float dWid = gp(G_DLY_WID), tDVol = gp(G_DLY_VOL) / 0.79f, dToR = gp(G_DLY_REV);
     const int dN = (int)dlyL.size();
     /* the reverb */
     const float rDec = 0.7f + 0.29f * gp(G_REV_DEC), rDamp = 1.0f - lpA(freqKnob(gp(G_REV_LPF)), sr) * 0.9f;
-    const float rHp = lpA(freqKnob(gp(G_REV_HPF)), sr), rVol = gp(G_REV_VOL) / 0.79f;
-    const float shA = lpA(freqKnob(gp(G_REV_FRQ)), sr), shG = std::exp2((gp(G_REV_GAI) - 0.5f) * 4.0f) - 1.0f;
+    const float rHp = lpA(freqKnob(gp(G_REV_HPF)), sr), tRVol = gp(G_REV_VOL) / 0.79f;
+    const float shA = lpA(freqKnob(gp(G_REV_FRQ)), sr), tShG = std::exp2((gp(G_REV_GAI) - 0.5f) * 4.0f) - 1.0f;
     const int pre = std::min((int)preB.size() - 1, (int)(gp(G_REV_PRE) * 0.5f * sr));
     const int pN = (int)preB.size();
     /* the compressor */
-    const float thr = std::pow(10.0f, (-40.0f + 40.0f * gp(G_CMP_THR)) / 20.0f), ratio = 1.0f + 19.0f * gp(G_CMP_RAT) * gp(G_CMP_RAT);
+    const float tThr = std::pow(10.0f, (-40.0f + 40.0f * gp(G_CMP_THR)) / 20.0f), ratio = 1.0f + 19.0f * gp(G_CMP_RAT) * gp(G_CMP_RAT);
     const float cA = std::exp(-1.0f / ((0.0001f + 0.03f * gp(G_CMP_ATK)) * sr)), cR = std::exp(-1.0f / ((0.05f + 1.0f * gp(G_CMP_REL)) * sr));
-    const float mup = std::pow(10.0f, 24.0f * gp(G_CMP_MUP) / 20.0f), cMix = gp(G_CMP_MIX), cVol = gp(G_CMP_VOL) / 0.79f;
+    const float tMup = std::pow(10.0f, 24.0f * gp(G_CMP_MUP) / 20.0f), cMix = gp(G_CMP_MIX), tCVol = gp(G_CMP_VOL) / 0.79f;
     const float od = gp(G_OVERDRIVE), odG = 1.0f + od * od * 12.0f;
-    const float mVol = std::pow(gp(G_VOLUME) / 0.79f, 2.0f);
+    const float tVol = std::pow(gp(G_VOLUME) / 0.79f, 2.0f);
     const float lim = 0.7079f;   /* -3 dBFS */
     const float limRel = 1.0f / (0.9f * sr);
+    /* the levels and depths, ramped over the block: turned or automated, they move without steps */
+    const float to[9] = {tVol, tChVol, tCVol, tMup, tThr, tRVol, tShG, tDVol, tChDep};
+    float st[9];
+    for (int j = 0; j < 9; ++j) {
+        if (!fxRampOn)
+            fxRamp[j] = to[j];
+        st[j] = (to[j] - fxRamp[j]) / (float)n;
+    }
+    fxRampOn = true;
+    const float &mVol = fxRamp[0], &chVol = fxRamp[1], &cVol = fxRamp[2], &mup = fxRamp[3], &thr = fxRamp[4], &rVol = fxRamp[5], &shG = fxRamp[6], &dVol = fxRamp[7], &chDep = fxRamp[8];
     for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < 9; ++j)
+            fxRamp[j] += st[j];
         /* chorus */
         float cl = bC[0][(size_t)i], cr = bC[1][(size_t)i];
         dcXL += (cl - dcXL) * chHp, dcXR += (cr - dcXR) * chHp;
@@ -974,7 +1034,7 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
                 rp += (float)chN;
             const int a = (int)rp;
             const float f = rp - (float)a;
-            return b[(size_t)a] * (1.0f - f) + b[(size_t)((a + 1) % chN)] * f;
+            return b[(size_t)(a % chN)] * (1.0f - f) + b[(size_t)((a + 1) % chN)] * f;   /* (a hair below 0 rounds up to chN) */
         };
         const float m1 = std::sin(TWO_PI * chPh), m2 = std::sin(TWO_PI * (chPh + 0.25f * chWid + 0.25f));
         const float oL = tap(chL, (0.007f + 0.012f * chDep * (0.5f + 0.5f * m1)) * sr) * chVol;
@@ -988,8 +1048,8 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         float rp = (float)dlyW - dlyTime;
         while (rp < 0.0f)
             rp += (float)dN;
-        const int a = (int)rp;
-        const float fr = rp - (float)a;
+        const int a = (int)rp % dN;
+        const float fr = rp - std::floor(rp);
         float yl = dlyL[(size_t)a] * (1.0f - fr) + dlyL[(size_t)((a + 1) % dN)] * fr;
         float yr = dlyR[(size_t)a] * (1.0f - fr) + dlyR[(size_t)((a + 1) % dN)] * fr;
         dlyLL += (yl - dlyLL) * lpAa, dlyLR += (yr - dlyLR) * lpAa;

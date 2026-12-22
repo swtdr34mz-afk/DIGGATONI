@@ -401,6 +401,48 @@ int main()
         check(a < -55.0f, "FM TONE chord at velocity 100: clean", a);
         check(b < -32.0f, "FM TONE chord at full velocity: no crackle", b);
     }
+    /* playback: every step plays once, however roughly the host tells its position (ticks, floats, jitter) */
+    {
+        uint32_t seed = 7u;
+        auto rnd = [&] { seed = seed * 1664525u + 1013904223u; return (double)(seed >> 8) / 16777216.0; };
+        int bad = 0;
+        for (int host = 0; host < 4; ++host)
+            for (int blk : {64, 441, 512}) {
+                Run r;
+                TrackSeq &ts = r.e->pat[0].t[4];
+                for (int s = 0; s < 16; ++s)
+                    ts.s[s].type = TRIG_NOTE, ts.s[s].len = 0, ts.s[s].note = (uint8_t)60;
+                r.e->setParam(pidx(4, TP_POLY), 0.0f);
+                r.tr.playing = true, r.tr.bpm = 125.0;
+                std::vector<float> l((size_t)blk), q((size_t)blk);
+                int hits = 0;
+                for (long pos = 0; (double)pos / 48000.0 * 125.0 / 60.0 < 31.9; pos += blk) {
+                    const double p = (double)pos / 48000.0 * 125.0 / 60.0;
+                    r.tr.ppq = host == 0 ? p : host == 1 ? (double)(float)p : host == 2 ? std::round(p * 960.0) / 960.0 : std::max(0.0, p + (rnd() - 0.5) * 0.002);
+                    r.e->flash.store(0);
+                    r.e->process(l.data(), q.data(), blk, r.tr);
+                    hits += (r.e->flash.load() >> 4) & 1;
+                }
+                bad += std::abs(hits - 128);
+            }
+        check(bad == 0, "playback: every step once with any host clock", (float)bad);
+    }
+    /* a MONO track's next note takes the voice over without a click */
+    {
+        Run r;
+        r.e->setParam(pidx(4, TP_POLY), 0.0f);
+        std::vector<float> all;
+        for (int k = 0; k < 6; ++k) {
+            r.e->noteOn(4, 57 + k, 0.8f);
+            std::vector<float> l(4999), q(4999);
+            r.e->process(l.data(), q.data(), 4999, r.tr);
+            all.insert(all.end(), l.begin(), l.end());
+        }
+        float m = 0.0f;
+        for (size_t i = 2; i < all.size(); ++i)
+            m = std::max(m, std::fabs(all[i] - 2.0f * all[i - 1] + all[i - 2]));
+        check(m < 0.01f, "MONO: no click at the next note", m);
+    }
     /* the ear guard: the loudest, harshest patch on all tracks at once never goes above -3 dBFS */
     {
         Run r;
