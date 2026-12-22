@@ -48,10 +48,17 @@ public:
         juce::String name;
         int param = -1;      /* a host parameter (index), -1 none */
         int tp = -1;         /* its TrackParam (a track's), for the locks */
+        int step = 0;        /* a setting of the held step (StepSet), 0 none */
     };
+    enum StepSet { ST_NONE, ST_NOTE, ST_VEL, ST_LEN, ST_SLIDE, ST_COND, ST_RTRG, ST_RLEN, ST_RVEL };
     Slot slot(int k) const;
+    int synPages() const;   /* the SYN pages the track's machine has */
+    juce::uint32 pageDownAt = 0;
     juce::String slotValue(int k) const;
     bool slotLocked(int k) const;
+    void nextStepPage();
+    bool press(const juce::String &tip, int icon, const juce::ModifierKeys &m = {}, bool release = true);   /* (the manual's test: a key by its name or icon) */
+    bool releaseKey(const juce::String &tip);
     void turn(int k, float delta, bool fine, bool all);
     void resetSlot(int k);
     void stepClick(int i, const juce::ModifierKeys &m, bool longPress);

@@ -266,9 +266,7 @@ void Voice::start(int machine, int filterMachine, const float *knobs, float nt, 
     aHoldLeft = 0.0f;
     bwH.reset(), bwL.reset();
     srrPh = 0.0f, srrHold = 0.0f, odPrev = 0.0f;
-    const float pan = bip(k[32 + VP_PAN]);
-    panL = std::cos((pan + 1.0f) * 0.25f * PI) * 1.41421356f;
-    panR = std::sin((pan + 1.0f) * 0.25f * PI) * 1.41421356f;
+    fresh = true;
 }
 
 /* ------------------------------------------------------------------------------------------- FM TONE --- */
@@ -687,7 +685,8 @@ float Voice::filterTick(float x)
             fltStep = (to - fltG) * 0.125f, fltG += fltStep, fltCnt = 7;
     }
     const float fc = fltFc, g = fltG;
-    const float res = v[VP_F_RES];
+    fltRes += (v[VP_F_RES] - fltRes) * 0.01f, fltTyp += (v[VP_F_TYP] - fltTyp) * 0.01f;
+    const float res = fltRes;
     switch (fmach) {
     case FM_LP4: {   /* four poles with the feedback through a soft clip: the classic warm one */
         const float a = g / (1.0f + g);
@@ -729,7 +728,7 @@ float Voice::filterTick(float x)
     default: {   /* MULTI-MODE: low pass, band pass, high pass in between */
         float l, b, h;
         f1.tick(x, g, 2.0f - 1.96f * res, l, b, h);
-        const float tp = v[VP_F_TYP];
+        const float tp = fltTyp;
         return tp < 0.5f ? l * (1.0f - 2.0f * tp) + b * 2.0f * tp : b * (2.0f - 2.0f * tp) + h * (2.0f * tp - 1.0f);
     }
     }
@@ -761,6 +760,13 @@ void Voice::render(float *L, float *R, int n)
     const float srrStep = 1.0f + v[VP_X_SRR] * v[VP_X_SRR] * 63.0f;
     const float bits = v[VP_X_BR] < 0.005f ? 0.0f : std::exp2(16.0f - 15.0f * v[VP_X_BR]);
     const float vol = 0.4f * std::pow(v[VP_VOL] / 0.79f, 2.0f) * velGain(vel);   /* (headroom: sixteen tracks share the mix) */
+    /* the level and the place, ramped over this stretch: a turned knob, an LFO on VOL or PAN moves without steps */
+    const float pan = bip(v[VP_PAN]);
+    const float toL = vol * mm[20](pan, [](float x) { return std::cos((x + 1.0f) * 0.25f * PI) * 1.41421356f; });
+    const float toR = vol * mm[21](pan, [](float x) { return std::sin((x + 1.0f) * 0.25f * PI) * 1.41421356f; });
+    if (fresh)
+        gainL = toL, gainR = toR, fltRes = v[VP_F_RES], fltTyp = v[VP_F_TYP], fresh = false;
+    const float stL = (toL - gainL) / (float)n, stR = (toR - gainR) / (float)n;
     const float tailCo = std::exp(-1.0f / (0.0015f * sr));
     for (int i = 0; i < n; ++i) {
         float x = sourceTick();
@@ -825,8 +831,9 @@ void Voice::render(float *L, float *R, int n)
             ast = 3;
         if (mach == M_FMDRUM && !adsr && ast == 1 && !holdNote && aHoldLeft <= 0.0f)
             ast = 2;
-        const float y = x * aenv * vol;
-        outL = y * panL + tailL, outR = y * panR + tailR;
+        const float y = x * aenv;
+        gainL += stL, gainR += stR;
+        outL = y * gainL + tailL, outR = y * gainR + tailR;
         tailL *= tailCo, tailR *= tailCo;
         L[i] += outL;
         R[i] += outR;

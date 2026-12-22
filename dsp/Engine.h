@@ -29,6 +29,10 @@ constexpr int NSTEP = 64, NLOCK = 16, NPAT = 16;
 enum Cond : uint8_t { C_NONE, C_PCT, C_FILL, C_NFILL, C_PRE, C_NPRE, C_NEI, C_NNEI, C_1ST, C_N1ST, C_AB, C_FILLPCT, C_GE, C_LT, NCOND };
 extern const char *const COND_NAME[NCOND];
 std::string condText(uint8_t cond, uint8_t a, uint8_t b);
+/* every condition a step can have, in one row (the panel's COND, the SEQ view's menu) */
+struct CondDef { uint8_t cond, a, b; };
+const std::vector<CondDef> &condList();
+int condIndex(uint8_t cond, uint8_t a, uint8_t b);
 extern const uint8_t PCT_VALUES[21];
 extern const float SPEED_VALUES[7];       /* a track's speed: 1/8, 1/4, 1/2, 3/4, 1, 3/2, 2 */
 extern const uint8_t RTR_RATES[17];
@@ -92,6 +96,7 @@ public:
     static int latencyFor(float rate) { return std::max(16, (int)(rate * 0.0015f)); }   /* samples the ear guard looks ahead */
     void noteOn(int track, int note, float vel);
     void noteOff(int track, int note);
+    std::atomic<float> cutMod[NTR];          /* MIDI CC 74: the cutoff moved around its knob (-0.5 .. 0.5) */
     void allNotesOff();
     void panic();
 
@@ -214,6 +219,8 @@ private:
         limSum = limN, limW = limHold = 0, limGain = 1.0f;
     }
     std::vector<float> bD[2], bR[2], bC[2], bV[2];
+    float fxRamp[9] = {};
+    bool fxRampOn = false;
     void fxBlock(float *L, float *R, int n, double bpm);
     long idleSamples = 0;
 };

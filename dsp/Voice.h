@@ -134,7 +134,8 @@ private:
     Svf bwH, bwL;
     float srrPh = 0, srrHold = 0;
     float odPrev = 0;
-    float panL = 1, panR = 1;
+    float gainL = 0, gainR = 0, fltRes = 0, fltTyp = 0;
+    bool fresh = true;            /* (a new note: the ramps start where the knobs are) */
     float sourceTick();
     float fmTone();
     float fmDrum();

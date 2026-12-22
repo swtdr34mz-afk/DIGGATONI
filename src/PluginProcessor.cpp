@@ -196,6 +196,8 @@ void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
             eng->noteOn(t, m.getNoteNumber(), m.getFloatVelocity());
         else if (m.isNoteOff())
             eng->noteOff(t, m.getNoteNumber());
+        else if (m.isController() && m.getControllerNumber() == 74)   /* the filter, around its knob (64: where it stands) */
+            eng->cutMod[t].store((float)(m.getControllerValue() - 64) / 127.0f);
         else if (m.isAllNotesOff() || m.isAllSoundOff())
             eng->allNotesOff();
     }

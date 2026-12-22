@@ -15,6 +15,28 @@ const float SPEED_VALUES[7] = {0.125f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
 const uint8_t RTR_RATES[17] = {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80};
 const char *const COND_NAME[NCOND] = {"---", "%", "FILL", "!FILL", "PRE", "!PRE", "NEI", "!NEI", "1ST", "!1ST", "A:B", "FIL%", ">=", "<"};
 
+const std::vector<CondDef> &condList()
+{
+    static const std::vector<CondDef> l = [] {
+        std::vector<CondDef> v{{C_NONE, 0, 0}};
+        for (int i = 0; i < 21; ++i) v.push_back({C_PCT, (uint8_t)i, 0});
+        for (uint8_t c : {C_FILL, C_NFILL, C_PRE, C_NPRE, C_NEI, C_NNEI, C_1ST, C_N1ST}) v.push_back({c, 0, 0});
+        for (int b = 2; b <= 8; ++b)
+            for (int a = 1; a <= b; ++a) v.push_back({C_AB, (uint8_t)a, (uint8_t)b});
+        for (int i = 0; i < 21; ++i) v.push_back({C_FILLPCT, (uint8_t)i, 0});
+        for (int i = 2; i <= 8; ++i) v.push_back({C_GE, (uint8_t)i, 0});
+        for (int i = 2; i <= 8; ++i) v.push_back({C_LT, (uint8_t)i, 0});
+        return v;
+    }();
+    return l;
+}
+int condIndex(uint8_t cond, uint8_t a, uint8_t b)
+{
+    const auto &l = condList();
+    for (size_t i = 0; i < l.size(); ++i)
+        if (l[i].cond == cond && (l[i].a == a || cond == C_NONE) && (l[i].b == b || cond != C_AB)) return (int)i;
+    return 0;
+}
 std::string condText(uint8_t cond, uint8_t a, uint8_t b)
 {
     char t[16];
@@ -183,6 +205,8 @@ float lfoWave(int w, float ph, float &rnd)
 
 Engine::Engine()
 {
+    for (auto &c : cutMod)
+        c.store(0.0f);
     const auto &ps = params();
     param.resize(ps.size());
     for (size_t i = 0; i < ps.size(); ++i)
@@ -538,6 +562,7 @@ void Engine::knobsFor(Slot &sl, float *k, float sec)
     }
     for (int p = 0; p < NLOCKABLE; ++p)
         k[p] = std::isnan(sl.lock[p]) ? tp(t, p) : sl.lock[p];
+    k[TP_V0 + VP_F_FRQ] = clamp01(k[TP_V0 + VP_F_FRQ] + cutMod[t].load(std::memory_order_relaxed));
     const double bpm = lastBpm;
     for (int l = 0; l < 3; ++l) {
         const int b = TP_L1 + l * 8;
@@ -956,8 +981,8 @@ void Engine::processSeg(float *L, float *R, int n, const Transport &tr)
 void Engine::fxBlock(float *L, float *R, int n, double bpm)
 {
     /* the chorus: two modulated delays, its sends to the delay and the reverb */
-    const float chDep = gp(G_CHR_DEP), chSpd = 0.05f + 4.0f * gp(G_CHR_SPD) * gp(G_CHR_SPD), chWid = gp(G_CHR_WID);
-    const float chHp = lpA(freqKnob(gp(G_CHR_HPF)), sr), chVol = gp(G_CHR_VOL) / 0.79f;
+    const float tChDep = gp(G_CHR_DEP), chSpd = 0.05f + 4.0f * gp(G_CHR_SPD) * gp(G_CHR_SPD), chWid = gp(G_CHR_WID);
+    const float chHp = lpA(freqKnob(gp(G_CHR_HPF)), sr), tChVol = gp(G_CHR_VOL) / 0.79f;
     const float chToD = gp(G_CHR_DEL), chToR = gp(G_CHR_REV);
     const int chN = (int)chL.size();
     /* the delay: TIME in 128th notes */
@@ -966,23 +991,35 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         dlyTime = dTime;
     const float fdb = gp(G_DLY_FDB) * 1.05f, hpA = lpA(freqKnob(gp(G_DLY_HPF)), sr), lpAa = lpA(freqKnob(gp(G_DLY_LPF)), sr);
     const bool pp = gp(G_DLY_PP) > 0.5f;
-    const float dWid = gp(G_DLY_WID), dVol = gp(G_DLY_VOL) / 0.79f, dToR = gp(G_DLY_REV);
+    const float dWid = gp(G_DLY_WID), tDVol = gp(G_DLY_VOL) / 0.79f, dToR = gp(G_DLY_REV);
     const int dN = (int)dlyL.size();
     /* the reverb */
     const float rDec = 0.7f + 0.29f * gp(G_REV_DEC), rDamp = 1.0f - lpA(freqKnob(gp(G_REV_LPF)), sr) * 0.9f;
-    const float rHp = lpA(freqKnob(gp(G_REV_HPF)), sr), rVol = gp(G_REV_VOL) / 0.79f;
-    const float shA = lpA(freqKnob(gp(G_REV_FRQ)), sr), shG = std::exp2((gp(G_REV_GAI) - 0.5f) * 4.0f) - 1.0f;
+    const float rHp = lpA(freqKnob(gp(G_REV_HPF)), sr), tRVol = gp(G_REV_VOL) / 0.79f;
+    const float shA = lpA(freqKnob(gp(G_REV_FRQ)), sr), tShG = std::exp2((gp(G_REV_GAI) - 0.5f) * 4.0f) - 1.0f;
     const int pre = std::min((int)preB.size() - 1, (int)(gp(G_REV_PRE) * 0.5f * sr));
     const int pN = (int)preB.size();
     /* the compressor */
-    const float thr = std::pow(10.0f, (-40.0f + 40.0f * gp(G_CMP_THR)) / 20.0f), ratio = 1.0f + 19.0f * gp(G_CMP_RAT) * gp(G_CMP_RAT);
+    const float tThr = std::pow(10.0f, (-40.0f + 40.0f * gp(G_CMP_THR)) / 20.0f), ratio = 1.0f + 19.0f * gp(G_CMP_RAT) * gp(G_CMP_RAT);
     const float cA = std::exp(-1.0f / ((0.0001f + 0.03f * gp(G_CMP_ATK)) * sr)), cR = std::exp(-1.0f / ((0.05f + 1.0f * gp(G_CMP_REL)) * sr));
-    const float mup = std::pow(10.0f, 24.0f * gp(G_CMP_MUP) / 20.0f), cMix = gp(G_CMP_MIX), cVol = gp(G_CMP_VOL) / 0.79f;
+    const float tMup = std::pow(10.0f, 24.0f * gp(G_CMP_MUP) / 20.0f), cMix = gp(G_CMP_MIX), tCVol = gp(G_CMP_VOL) / 0.79f;
     const float od = gp(G_OVERDRIVE), odG = 1.0f + od * od * 12.0f;
-    const float mVol = std::pow(gp(G_VOLUME) / 0.79f, 2.0f);
+    const float tVol = std::pow(gp(G_VOLUME) / 0.79f, 2.0f);
     const float lim = 0.7079f;   /* -3 dBFS */
     const float limRel = 1.0f / (0.9f * sr);
+    /* the levels and depths, ramped over the block: turned or automated, they move without steps */
+    const float to[9] = {tVol, tChVol, tCVol, tMup, tThr, tRVol, tShG, tDVol, tChDep};
+    float st[9];
+    for (int j = 0; j < 9; ++j) {
+        if (!fxRampOn)
+            fxRamp[j] = to[j];
+        st[j] = (to[j] - fxRamp[j]) / (float)n;
+    }
+    fxRampOn = true;
+    const float &mVol = fxRamp[0], &chVol = fxRamp[1], &cVol = fxRamp[2], &mup = fxRamp[3], &thr = fxRamp[4], &rVol = fxRamp[5], &shG = fxRamp[6], &dVol = fxRamp[7], &chDep = fxRamp[8];
     for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < 9; ++j)
+            fxRamp[j] += st[j];
         /* chorus */
         float cl = bC[0][(size_t)i], cr = bC[1][(size_t)i];
         dcXL += (cl - dcXL) * chHp, dcXR += (cr - dcXR) * chHp;
@@ -997,7 +1034,7 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
                 rp += (float)chN;
             const int a = (int)rp;
             const float f = rp - (float)a;
-            return b[(size_t)a] * (1.0f - f) + b[(size_t)((a + 1) % chN)] * f;
+            return b[(size_t)(a % chN)] * (1.0f - f) + b[(size_t)((a + 1) % chN)] * f;   /* (a hair below 0 rounds up to chN) */
         };
         const float m1 = std::sin(TWO_PI * chPh), m2 = std::sin(TWO_PI * (chPh + 0.25f * chWid + 0.25f));
         const float oL = tap(chL, (0.007f + 0.012f * chDep * (0.5f + 0.5f * m1)) * sr) * chVol;
@@ -1011,8 +1048,8 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         float rp = (float)dlyW - dlyTime;
         while (rp < 0.0f)
             rp += (float)dN;
-        const int a = (int)rp;
-        const float fr = rp - (float)a;
+        const int a = (int)rp % dN;
+        const float fr = rp - std::floor(rp);
         float yl = dlyL[(size_t)a] * (1.0f - fr) + dlyL[(size_t)((a + 1) % dN)] * fr;
         float yr = dlyR[(size_t)a] * (1.0f - fr) + dlyR[(size_t)((a + 1) % dN)] * fr;
         dlyLL += (yl - dlyLL) * lpAa, dlyLR += (yr - dlyLR) * lpAa;

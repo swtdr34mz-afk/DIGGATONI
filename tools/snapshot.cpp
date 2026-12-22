@@ -14,6 +14,116 @@ int main(int argc, char **argv)
     int fails = 0;
     auto proc = std::make_unique<DgProcessor>();
     proc->prepareToPlay(48000.0, 512);
+    if (std::getenv("DG_MANUALTEST")) {   /* the manual, line by line, on the real panel */
+        using namespace td;
+        using P = dgui::Panel;
+        std::unique_ptr<juce::AudioProcessorEditor> ed(proc->createEditor());
+        auto &p = dynamic_cast<DgEditor *>(ed.get())->getPanel();
+        auto &e = proc->engine();
+        juce::AudioBuffer<float> b(2, 512);
+        juce::MidiBuffer m;
+        const juce::ModifierKeys none, shift(juce::ModifierKeys::shiftModifier), right(juce::ModifierKeys::rightButtonModifier);
+        int bad = 0, all = 0;
+        auto ok = [&](bool good, const char *what) { ++all; if (!good) ++bad, std::printf("FAIL  %s\n", what); };
+        auto run = [&](int n) { float pk = 0; for (int i = 0; i < n; ++i) { proc->processBlock(b, m); m.clear(); pk = std::max(pk, b.getMagnitude(0, 512)); } proc->pump(); p.poll(); return pk; };
+        auto track = [&]() -> TrackSeq & { return e.pat[e.patIndex.load()].t[p.sel()]; };
+        auto key = [&](const char *k, const juce::ModifierKeys &md = {}) { ok(p.press(k, -1, md), k); };
+        auto icon = [&](int i, const juce::ModifierKeys &md = {}) { ok(p.press({}, i, md), "a key by its icon"); };
+        run(4);
+        /* trig keys */
+        p.stepClick(0, none, false); ok(track().s[0].type == TRIG_NOTE, "click: a trig on");
+        p.stepClick(0, none, false); ok(track().s[0].type == TRIG_NONE, "click: and off");
+        p.stepClick(0, none, false); p.stepClick(0, shift, false); ok(track().s[0].accent == 1, "FUNC + click: an accent");
+        key("FUNC"); p.stepClick(0, none, false); ok(track().s[0].accent == 0 && !p.funcLatch, "FUNC latched: once");
+        /* TRK, MUTE */
+        key("TRK"); p.stepClick(4, none, false); ok(p.sel() == 4, "TRK: a trig key picks the track");
+        key("TRK", shift); p.stepClick(4, none, false); ok(e.muteMask.load() == 16u, "FUNC + TRK: mutes"); p.stepClick(4, none, false); key("NO"); ok(p.mode == P::M_GRID, "NO: back to the steps");
+        /* pages */
+        key("TRIG"); ok(p.page == P::P_TRIG && p.slot(0).name == "NOTE" && p.slot(6).param == pidx(4, TP_POLY), "TRIG page");
+        for (int mc = 0; mc < NMACH; ++mc) {
+            proc->param(pidx(4, TP_MACH))->setValueNotifyingHost(choiceValue(mc, NMACH)); run(3);
+            key("TRIG");
+            int seen = 0; bool empty = false;
+            for (int i = 0; i < p.synPages(); ++i) { key("SYN"); if ((int)p.page == P::P_SYN1 + i) ++seen; bool any = false; for (int k = 0; k < 8; ++k) any = any || p.slot(k).param >= 0; empty = empty || !any; }
+            ok(seen == p.synPages() && !empty, "SYN: through the machine's pages, none empty");
+            key("SYN"); ok(p.page == P::P_SYN1, "SYN: and back to the first");
+        }
+        proc->param(pidx(4, TP_MACH))->setValueNotifyingHost(choiceValue(M_FMTONE, NMACH)); run(3);
+        key("FLTR"); ok(p.page == P::P_FLTR1, "FLTR"); key("FLTR"); ok(p.page == P::P_FLTR2 && p.slot(0).param == pidx(4, TP_V0 + VP_F_DEL), "FLTR again: delay, key track, base, width");
+        key("AMP"); ok(p.page == P::P_AMP, "AMP"); key("FX"); ok(p.page == P::P_FX, "FX");
+        key("FX", shift); ok(p.page == P::P_DLY, "FUNC + FX: DELAY"); key("FX", shift); ok(p.page == P::P_REV, "REVERB"); key("FX", shift); ok(p.page == P::P_CHR, "CHORUS");
+        key("MOD"); key("MOD"); key("MOD"); ok(p.page == P::P_MOD3, "MOD: LFO 3"); key("MOD", shift); ok(p.page == P::P_CMP, "FUNC + MOD: the compressor");
+        icon(13); ok(p.page == P::P_ARP, "ARP"); icon(13); ok(p.page == P::P_AOF1, "ARP again: the offsets");
+        /* every encoder of every page turns its parameter, a double click brings the default */
+        for (int pg = 0; pg < P::NPAGE; ++pg) {
+            p.page = (P::Page)pg;
+            for (int k = 0; k < 8; ++k) {
+                const auto s = p.slot(k);
+                if (s.param < 0 || s.tp == TP_MACH) continue;
+                auto *q = proc->param(s.param);
+                const float was = q->get(), d = was > 0.5f ? -60.0f : 60.0f;
+                p.turn(k, d, false, false);
+                const float now = q->get();
+                p.resetSlot(k);
+                if (now == was || std::fabs(q->get() - params()[(size_t)s.param].def) > 1e-4f) ok(false, ("encoder: " + s.name + " page " + juce::String(pg)).toRawUTF8()); else ok(true, "");
+            }
+        }
+        {   /* fine */
+            p.page = P::P_AMP; auto *q = proc->param(p.slot(7).param); const float a = q->get(); p.turn(7, -40, false, false); const float c = a - q->get(); q->setValueNotifyingHost(a); p.turn(7, -40, true, false);
+            ok(a - q->get() < c * 0.5f && a - q->get() > 0, "fine moves"); p.resetSlot(7);
+        }
+        /* a held step: locks on every page, its own settings on TRIG */
+        p.stepClick(3, none, true); ok(p.heldStep == 3, "long press: the step is held");
+        p.page = P::P_FLTR1; { const float g = proc->param(p.slot(4).param)->get(); p.turn(4, -100, false, false); ok(p.slotLocked(4) && track().s[3].type == TRIG_LOCK && proc->param(p.slot(4).param)->get() == g, "a lock, the knob itself stays"); p.resetSlot(4); ok(!p.slotLocked(4), "double click: the lock away"); }
+        p.page = P::P_TRIG; { const float n0 = proc->param(pidx(4, TP_T_NOTE))->get();
+            p.turn(0, 40, false, false); p.turn(1, -40, false, false); p.turn(2, 40, false, false); p.turn(4, 400, false, false); p.turn(5, 20, false, false); p.turn(6, 30, false, false);
+            const Step &x = track().s[3];
+            ok(x.note != 255 && x.vel != 255 && x.len != 255 && proc->param(pidx(4, TP_T_NOTE))->get() == n0, "held step, TRIG page: its own note, velocity, length");
+            ok(x.cond != C_NONE && p.slotValue(4) != "---", "held step: a condition"); ok(x.retrig && x.rtrLen > 4, "held step: a retrig");
+            for (int k = 0; k < 8; ++k) p.resetSlot(k);
+            ok(x.note == 255 && x.vel == 255 && x.cond == C_NONE && !x.retrig, "double click: the track's again"); }
+        { const int was = (int)std::lround(proc->param(pidx(4, TP_T_NOTE))->get() * 127.0f); icon(8); ok(track().s[3].note == was + 1, "arrow up: the held step's note"); icon(11); ok(track().s[3].micro == 1, "arrow right: micro timing"); icon(14); ok(track().s[3].note == was + 2, "+: the held step's note"); }
+        key("NO"); ok(p.heldStep < 0, "NO: lets go of the step");
+        { auto *q = proc->param(pidx(4, TP_T_NOTE)); const float a = q->get(); icon(14); ok(q->get() > a, "+: transpose"); icon(15); ok(std::fabs(q->get() - a) < 1e-5f, "-: and back"); }
+        run(60);
+        /* YES, the keyboard */
+        key("YES"); ok(run(6) > 0.01f, "YES: the track's note"); run(200);
+        icon(12); ok(p.mode == P::M_KEYB, "KEYBOARD"); p.stepClick(5, none, false); ok(run(4) > 0.01f, "KEYBOARD: a note"); p.stepUp(5); run(200); ok(run(2) < 0.001f, "KEYBOARD: let go, it ends"); key("NO");
+        /* length, pages */
+        key("PAGE", shift); ok(track().length == 32, "FUNC + PAGE: the length"); key("PAGE"); ok(p.stepPage == 1, "PAGE: the next sixteen"); key("PAGE"); ok(p.stepPage == 0, "PAGE: around");
+        icon(2); run(4); ok(proc->ownPlay.load(), "PLAY"); key("PAGE"); ok(p.stepPage == 1 && !e.fill.load(), "PAGE while it plays: the next sixteen");
+        p.press("PAGE", -1, none, false); juce::Thread::sleep(300); p.poll(); ok(e.fill.load(), "PAGE held: FILL"); p.releaseKey("PAGE"); ok(!e.fill.load() && p.stepPage == 1, "let go: FILL ends");
+        /* patterns, chain */
+        key("PTN"); p.stepClick(1, none, false); ok(e.patIndex.load() == 0 && e.patNext.load() == 1, "PTN: waits for the end"); run(900); ok(e.patIndex.load() == 1, "PTN: then plays");
+        key("PTN"); key("PTN"); p.stepClick(0, none, false); p.stepClick(2, none, false); ok(e.chainLen.load() == 2, "PTN: more than one, a chain"); key("NO");
+        icon(3); run(4); ok(!proc->ownPlay.load(), "STOP");
+        e.chainLen.store(0); e.queuePattern(0); run(4);
+        /* song */
+        key("SONG", shift); p.stepClick(0, none, false); p.stepClick(0, none, false); p.stepClick(1, none, false); ok(e.songLen.load() == 2 && e.song[0].reps == 2, "song edit: rows and repeats");
+        key("NO"); ok(e.songLen.load() == 1, "song edit: NO takes the last away"); key("YES"); ok(e.songMode.load(), "song edit: YES plays it"); key("SONG", shift); key("SONG"); ok(!e.songMode.load(), "SONG: off");
+        /* copy, clear, paste */
+        const std::string t0 = patternText(e.pat[0]); icon(1, shift); icon(2, shift); ok(track().s[3].type == TRIG_NONE, "FUNC + PLAY: clear"); icon(3, shift); ok(patternText(e.pat[0]) == t0, "FUNC + STOP: paste");
+        /* live recording: a note and a knob */
+        icon(2, shift); icon(1); ok(e.recArm.load(), "REC"); icon(2); run(4); m.addEvent(juce::MidiMessage::noteOn(5, 62, 0.8f), 10); run(3); m.addEvent(juce::MidiMessage::noteOff(5, 62), 10); run(2);
+        proc->param(pidx(4, TP_V0 + VP_F_FRQ))->setValueNotifyingHost(0.4f); run(6); { bool n = false, l = false; for (auto &x : track().s) n = n || (x.type == TRIG_NOTE && x.note == 62), l = l || x.hasLock(TP_V0 + VP_F_FRQ); ok(n, "live recording: the note"); ok(l, "live recording: the knob"); }
+        icon(1); icon(3); run(300);
+        /* tap, perform, one voice */
+        icon(6); juce::Thread::sleep(500); icon(6); ok(std::fabs(30.0f + proc->param(gidx(G_TEMPO))->get() * 270.0f - 120.0f) < 6.0f, "TAP TEMPO");
+        icon(17, shift); ok(proc->perform.load(), "FUNC + PRESET/KIT: PERFORM KIT"); icon(17, shift);
+        key("VOICE"); ok(proc->param(pidx(4, TP_POLY))->get() < 0.5f, "VOICE: MONO"); key("VOICE");
+        /* MIDI: channel n = track n, CC 74 around the knob */
+        for (int c = 1; c <= 16; ++c) { e.flash.store(0); m.addEvent(juce::MidiMessage::noteOn(c, 60, 0.8f), 0); m.addEvent(juce::MidiMessage::noteOff(c, 60), 200); run(1); ok(e.flash.load() == 1u << (c - 1), "MIDI channel n plays track n"); }
+        run(300);
+        auto rms = [&](int cc) { proc->param(pidx(4, TP_MACH))->setValueNotifyingHost(choiceValue(M_SWARMER, NMACH)); proc->param(pidx(4, TP_V0 + VP_F_FRQ))->setValueNotifyingHost(0.5f); run(3); m.addEvent(juce::MidiMessage::controllerEvent(5, 74, cc), 0); m.addEvent(juce::MidiMessage::noteOn(5, 72, 0.8f), 1); run(30); const float r = b.getRMSLevel(0, 0, 512); m.addEvent(juce::MidiMessage::noteOff(5, 72), 0); run(300); return r; };
+        const float lo = rms(10), mid = rms(64), hi = rms(120); ok(lo < mid * 0.8f && mid < hi && proc->param(pidx(4, TP_V0 + VP_F_FRQ))->get() == 0.5f, "CC 74: the cutoff around its knob");
+        /* the project: saved and back */
+        e.pat[3].t[2].s[7].type = TRIG_NOTE, e.pat[3].t[2].s[7].cond = C_AB, e.pat[3].t[2].s[7].condA = 2, e.pat[3].t[2].s[7].condB = 3, e.pat[3].t[2].s[7].retrig = 1, e.pat[3].t[2].s[7].rtrRate = 12;
+        { juce::MemoryBlock mb; proc->getStateInformation(mb); auto p2 = std::make_unique<DgProcessor>(); p2->setStateInformation(mb.getData(), (int)mb.getSize()); bool same = true; for (int i = 0; i < NPAT; ++i) same = same && patternText(p2->engine().pat[i]) == patternText(e.pat[i]); ok(same, "the project keeps every pattern"); float dm = 0; for (int i = 0; i < (int)params().size(); ++i) dm = std::max(dm, std::fabs(p2->param(i)->get() - proc->param(i)->get())); ok(dm < 1e-5f, "the project keeps every knob"); }
+        std::printf("the manual: %d checks, %d failed\n", all, bad);
+        ed.reset();
+        proc.reset();
+        return bad ? 1 : 0;
+    }
     if (std::getenv("DG_KITTEST")) {   /* the kits: each pattern keeps its sounds, PERFORM KIT keeps them across patterns */
         juce::AudioBuffer<float> b(2, 512);
         juce::MidiBuffer m;
@@ -78,6 +188,12 @@ int main(int argc, char **argv)
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc->createEditor());
     auto *dg = dynamic_cast<DgEditor *>(ed.get());
     ed->setSize((int)(dgui::Panel::W * scale), (int)((dgui::Panel::H + dgui::Bar::H) * scale));
+    if (std::getenv("DG_HOLD")) {   /* (a held step with a condition and a retrig) */
+        auto &hs = proc->engine().pat[0].t[0].s[8];
+        hs.cond = td::C_AB, hs.condA = 1, hs.condB = 4, hs.retrig = 1, hs.rtrRate = 12, hs.note = 62;
+        proc->engine().pat[0].t[0].s[4].cond = td::C_PCT, proc->engine().pat[0].t[0].s[4].condA = 10;
+        dg->getPanel().stepClick(8, {}, true);
+    }
     dg->getPanel().poll();
     for (auto &o : dg->getPanel().overlaps()) {
         std::printf("overlap: %s\n", o.toRawUTF8());
