@@ -55,6 +55,7 @@ public:
     }
     std::atomic<int> selTrack{0};
     std::atomic<float> bpmNow{120.0f};
+    std::atomic<bool> ownTempo{false};   /* TAP or TEMPO was used: its own tempo while the DAW stands still */
     std::atomic<float> uiScale{1.0f};
     std::atomic<bool> uiScaleSet{false};
     std::atomic<int> uiView{0};
