@@ -1,4 +1,6 @@
 ## Unreleased
+
+## 1.4
 - Fixed: in the SOUND view a right click on a knob moved it instead of opening the DAW's menu (MIDI learn).
 - Fixed: writing automation, a knob held still for a moment let go of its automation. It now stays held until you release the mouse.
 - Fixed: FM DRUM's ALGO showed different numbers on the display and in the SOUND view. Both now read 1 to 4.
