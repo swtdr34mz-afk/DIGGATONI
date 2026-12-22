@@ -1,4 +1,5 @@
 ## Unreleased
+- Fixed: with a loop in the DAW, step 1 played twice at some tempos and buffer sizes. <!-- no-announce -->
 
 ## 1.2
 - Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size. Every step now plays exactly once.
