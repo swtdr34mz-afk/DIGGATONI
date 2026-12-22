@@ -3,10 +3,10 @@
 ## 22.12.2026: unabhängige Prüfung (Branch `standard-check`)
 - Neu: `DG_STANDARDTEST=1 DiggatoniShot x.png` prüft das echte Plugin (Start = INIT, Projekt-Rückkehr, Stille, CPU, Fenster, Gesten, Tooltips). Läuft in der CI (Job `standard`) zusammen mit MANUALTEST und KITTEST.
 - Behoben: Rechtsklick in SOUND, Automations-Gesten, ALGO-Anzeige FM DRUM, SONG-Tooltip, Tooltips für Transport/Pfeile/Steps, Speicher im Audio-Thread, ?/Ko-fi mittig, Panel-Bild unter Windows.
-- Der SONG-Text steht auch im Manual (Homepage) noch vertauscht: dort ändern, sonst kommt er beim nächsten `tips.py` zurück.
+- Der SONG-Text im Manual (Homepage `tools/manuals/content.py`) stimmte schon, nur `src/TipsText.h` war veraltet.
 - Entschieden 22.12.: FUNC leuchtet nur, wenn an; Aufdrucke umbenannt (Mono/Poly, Compressor, Track Volume, MIDI Info); Sticker bleibt an der Display-Ecke, nie auf dem Display (Schnitt am Rahmen in `makeBackground`).
 - Manual-Bilder und -Texte auf der Homepage beim Release nachziehen.
-- Nächster Schritt: Freigabe, main mit PR #5 hineinmischen, dann `hold` vom PR nehmen.
+- Freigegeben am 22.12.2026, geht als 1.4 raus (PR #5 = 1.3 ist hineingemischt).
 
 ## 22.12.2026: Bugs bei der Wiedergabe (nach 1.1)
 - Sequencer: Blöcke schließen nahtlos an (`Engine::process`: eigene Uhr `clock`, folgt dem Host weich; vorher doppelte/fehlende Trigs an Blockgrenzen). Test mit vier Host-Arten.
