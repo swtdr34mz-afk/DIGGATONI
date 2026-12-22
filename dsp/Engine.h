@@ -200,7 +200,7 @@ private:
     /* the effects */
     std::vector<float> dlyL, dlyR, chL, chR, preB;
     int dlyW = 0, chW = 0, preW = 0;
-    float dlyHL = 0, dlyHR = 0, dlyLL = 0, dlyLR = 0, dlyTime = -1.0f, chPh = 0.0f;
+    float dlyHL = 0, dlyHR = 0, dlyLL = 0, dlyLR = 0, dlyTime = -1.0f, dlyDip = 1.0f, chPh = 0.0f;
     struct Comb {
         std::vector<float> b;
         int w = 0;

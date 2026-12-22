@@ -7,6 +7,7 @@
 #include <cstring>
 #include <limits>
 #include <sstream>
+#include "../common/swtd_delay.h"
 
 namespace td
 {
@@ -1062,14 +1063,14 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         float inL = bD[0][(size_t)i] + oL * chToD, inR = bD[1][(size_t)i] + oR * chToD;
         const float mid = (inL + inR) * 0.5f;
         inL = mid + (inL - mid) * dWid, inR = mid + (inR - mid) * dWid;
-        dlyTime += (dTime - dlyTime) * 0.0005f;
+        const float dGain = swtd_dl_move(&dlyTime, &dlyDip, dTime, 0.0005f, 1.0f, sr);   /* (a jump dips and is there: no chirp, no bent echo) */
         float rp = (float)dlyW - dlyTime;
         while (rp < 0.0f)
             rp += (float)dN;
         const int a = (int)rp % dN;
         const float fr = rp - std::floor(rp);
-        float yl = dlyL[(size_t)a] * (1.0f - fr) + dlyL[(size_t)((a + 1) % dN)] * fr;
-        float yr = dlyR[(size_t)a] * (1.0f - fr) + dlyR[(size_t)((a + 1) % dN)] * fr;
+        float yl = (dlyL[(size_t)a] * (1.0f - fr) + dlyL[(size_t)((a + 1) % dN)] * fr) * dGain;
+        float yr = (dlyR[(size_t)a] * (1.0f - fr) + dlyR[(size_t)((a + 1) % dN)] * fr) * dGain;
         dlyLL += (yl - dlyLL) * lpAa, dlyLR += (yr - dlyLR) * lpAa;
         dlyHL += (dlyLL - dlyHL) * hpA, dlyHR += (dlyLR - dlyHR) * hpA;
         const float fl = std::tanh(dlyLL - dlyHL), frr = std::tanh(dlyLR - dlyHR);
