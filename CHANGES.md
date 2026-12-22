@@ -1,4 +1,5 @@
 ## Unreleased
+- Fix: the echo no longer chirps when its TIME is thrown from one end to the other, and the first echo after a program change is in tune at once. <!-- no-announce -->
 
 ## 1.5
 - Fix: TAP and the tempo work while your DAW is stopped; while it plays, the DAW's tempo counts. <!-- no-announce -->
