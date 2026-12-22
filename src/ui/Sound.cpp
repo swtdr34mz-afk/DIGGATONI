@@ -100,6 +100,7 @@ void Sound::setKnob(int pi, float v)
         if (st.setLock(d.tp, v) && st.type == TRIG_NONE) st.type = TRIG_LOCK;
         return;
     }
+    if (pi == gidx(G_TEMPO)) proc.ownTempo.store(true);
     auto *p = proc.param(pi);
     swtd::gestureTouch(this, p);
     p->setValueNotifyingHost(v);
@@ -273,6 +274,7 @@ void Sound::mouseDrag(const juce::MouseEvent &e)
     float nv = dragVal + (dragY - e.position.y) / (e.mods.isShiftDown() ? 900.0f : 220.0f);
     if (d.steps > 1) nv = choiceValue(choiceIndex(juce::jlimit(0.0f, 1.0f, nv), d.steps), d.steps);
     nv = juce::jlimit(0.0f, 1.0f, nv);
+    if (pi == gidx(G_TEMPO)) proc.ownTempo.store(true);
     if (lockS >= 0 && d.track >= 0 && d.tp < NLOCKABLE) setKnob(pi, nv);
     else proc.param(pi)->setValueNotifyingHost(nv);   /* (inside the gesture mouseDown opened) */
     repaint();

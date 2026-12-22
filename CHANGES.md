@@ -1,4 +1,6 @@
 ## Unreleased
+- Fix: TAP and the tempo work while your DAW is stopped; while it plays, the DAW's tempo counts. <!-- no-announce -->
+- The display's M and N are easier to read. <!-- no-announce -->
 
 ## 1.4
 - Fixed: in the SOUND view a right click on a knob moved it instead of opening the DAW's menu (MIDI learn).

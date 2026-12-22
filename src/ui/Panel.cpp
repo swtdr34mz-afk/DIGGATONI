@@ -1287,6 +1287,7 @@ void Panel::build()
             if (tapLast > 0.0 && now - tapLast < 2000.0) {
                 const double bpm = juce::jlimit(30.0, 300.0, 60000.0 / (now - tapLast));
                 auto *tp = proc.param(gidx(G_TEMPO));
+                proc.ownTempo.store(true);
                 swtd::gestureTouch(this, tp);
                 tp->setValueNotifyingHost((float)((bpm - 30.0) / 270.0));
                 message("TAP TEMPO", juce::String(bpm, 1) + " BPM");
@@ -1726,6 +1727,7 @@ void Panel::turn(int k, float dy, bool fine, bool)
         return;
     }
     swtd::gestureTouch(this, p);
+    if (s.param == gidx(G_TEMPO)) proc.ownTempo.store(true);
     p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, p->get() + delta));
     lastTouched = s.param, lastTouchAt = juce::Time::getMillisecondCounter();
 }

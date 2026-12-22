@@ -133,8 +133,8 @@ void DgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
             hostPlay = pos->getIsPlaying();
-            if (auto b = pos->getBpm())
-                bpm = *b;
+            if (auto b = pos->getBpm())   /* playing with the host: always its tempo; stopped: ours once it was tapped or turned */
+                if (hostPlay || !ownTempo.load()) bpm = *b;
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q, hostPos = true;
         }
@@ -233,6 +233,7 @@ void DgProcessor::getStateInformation(juce::MemoryBlock &dest)
     x.setAttribute("version", JucePlugin_VersionString);
     if (uiScaleSet.load())
         x.setAttribute("uiScale", (double)uiScale.load());
+    x.setAttribute("ownTempo", ownTempo.load());
         x.setAttribute("uiView", uiView.load());
     {
         juce::StringArray pn;
@@ -286,6 +287,7 @@ void DgProcessor::setStateInformation(const void *data, int size)
     auto x = getXmlFromBinary(data, size);
     if (!x || !x->hasTagName("DIGGATONI"))
         return;
+    ownTempo.store(x->getBoolAttribute("ownTempo", false));
     uiView.store(juce::jlimit(0, 2, x->getIntAttribute("uiView", 0)));
     if (x->hasAttribute("uiScale")) {
         uiScale.store((float)x->getDoubleAttribute("uiScale", 1.0));
