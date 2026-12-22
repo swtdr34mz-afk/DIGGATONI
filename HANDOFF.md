@@ -11,6 +11,7 @@
 ## 22.12.2026: Bugs bei der Wiedergabe (nach 1.1)
 - Sequencer: Blöcke schließen nahtlos an (`Engine::process`: eigene Uhr `clock`, folgt dem Host weich; vorher doppelte/fehlende Trigs an Blockgrenzen). Test mit vier Host-Arten.
 - MONO-Klick weg (Ausklang der übernommenen Stimme), CPU etwa halbiert (`Voice::Memo`, Filter-Koeffizient alle 8 Samples).
+- 1.3: DAW-Loop, die mitten im Puffer umspringt, spielte Schritt 1 doppelt (Uhr läuft jetzt modulo Loop weiter).
 - Prüfungen vor jedem Release: `DG_MANUALTEST=1 DiggatoniShot x.png` (Handbuch, 363 Punkte), `DG_KITTEST=1`, `tools/soak.cpp` (Zufall, mit ASan).
 - Neu: Trig-Conditions/Retrig je Step (TRIG-Seite bei gehaltenem Step, SEQ-Rechtsklick), CC 74, Rampen auf allen Pegeln, PAN live.
 - Verdacht: HERZRASEN und ENDEGELÄNDE haben dieselbe Block-Rechnung im Sequencer (noch nicht geprüft).

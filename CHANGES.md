@@ -6,6 +6,9 @@
 - FUNC only lights up while it is on. Four prints on the panel now say what the control does: Mono/Poly, Compressor, Track Volume, MIDI Info.
 - The sequencer no longer asks for memory while it plays.
 
+## 1.3
+- Fixed: with a loop in the DAW, step 1 played twice at some tempos and buffer sizes. <!-- no-announce -->
+
 ## 1.2
 - Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size. Every step now plays exactly once.
 - Fixed: MONO tracks clicked when the next note came.

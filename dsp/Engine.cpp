@@ -675,8 +675,13 @@ void Engine::process(float *L, float *R, int n, const Transport &tr)
     const double len = t.bpm / 60.0 / sr * n;
     double err = tr.ppq - clock;
     if (!running || std::fabs(err) > 0.03 + 0.25 * len) {
-        const double grid = std::round(tr.ppq * 96.0) / 96.0;   /* (a hair past the step it starts on: that step plays) */
-        clock = std::fabs(tr.ppq - grid) < 0.002 ? grid : tr.ppq;
+        /* a loop going round goes on exactly where the last block ended, one loop earlier: its first step was played already
+           if that block reached past the loop's end, else it plays now. A start a hair past a step plays that step. */
+        const double lap = std::round((clock - tr.ppq) * 96.0) / 96.0, grid = std::round(tr.ppq * 96.0) / 96.0;
+        if (running)
+            clock = std::fabs(clock - lap - tr.ppq) < 0.002 ? clock - lap : tr.ppq;
+        else
+            clock = std::fabs(tr.ppq - grid) < 0.002 ? grid : tr.ppq;
         err = tr.ppq - clock;
     }
     t.ppq = clock;
