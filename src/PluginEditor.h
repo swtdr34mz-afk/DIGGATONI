@@ -13,6 +13,7 @@
 #include "../common/SwtdKofi.h"
 #include "../common/SwtdHelp.h"
 #include "TipsText.h"
+#include "../common/SwtdPicture.h"
 
 namespace dgui
 {
@@ -65,4 +66,5 @@ private:
         void timerCallback() override { f(); }
     } ticker;
     std::unique_ptr<juce::Component> welcomeCard;
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };

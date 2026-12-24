@@ -9,6 +9,7 @@
 #include "../SwtdGesture.h"
 #include <cmath>
 #include <cstring>
+#include "../../common/SwtdPicture.h"
 using namespace td;
 using dfui::renderKnob;
 using dfui::renderRectButton;
@@ -1116,7 +1117,7 @@ struct Panel::Display : juce::Component
         if (h != litHash || lit.isNull()) {
             litHash = h;
             const int W = juce::jmax(1, (int)std::ceil(b.getWidth() * density)), Hh = juce::jmax(1, (int)std::ceil(b.getHeight() * density));
-            lit = juce::Image(juce::Image::RGB, W, Hh, true);
+            lit = swtd::picture(juce::Image::RGB, W, Hh, true);
             juce::Graphics ig(lit);
             ig.fillAll(juce::Colour(0xff05070b));
             const float cw = (float)W / (float)PW, ch = (float)Hh / (float)PH;
@@ -1154,7 +1155,7 @@ struct Panel::Display : juce::Component
         /* the glass over it: the same sheet as over the frame (drawn once into a picture) */
         if (dfui::stale(glass, glassScale, density)) {
             const float sc = dfui::madeAt(glass, glassScale, density);
-            glass = juce::Image(juce::Image::ARGB, juce::jmax(1, (int)std::ceil(b.getWidth() * sc)), juce::jmax(1, (int)std::ceil(b.getHeight() * sc)), true);
+            glass = swtd::picture(juce::Image::ARGB, juce::jmax(1, (int)std::ceil(b.getWidth() * sc)), juce::jmax(1, (int)std::ceil(b.getHeight() * sc)), true);
             juce::Graphics gg(glass);
             gg.addTransform(juce::AffineTransform::translation(-(float)getX(), -(float)getY()).scaled(sc));
             glassSheen(gg, L::SCREEN, getBounds().toFloat());
@@ -2019,7 +2020,7 @@ juce::Image Panel::makeBackground(float sc)
         g.setColour(juce::Colour(0xff030304));
         g.fillRoundedRectangle(L::OLED.expanded(5.0f, 4.0f), 2.5f);
         {   /* the name where the hardware prints its own: the drawn wordmark (tools/logo.py), printed under the glass */
-            const auto logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+            const auto logo = swtd::soft(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
             const float top = L::OLED.getBottom() + 8.0f, h = juce::jmin(58.0f, f.getBottom() - top - 8.0f);
             const float w = h * (float)logo.getWidth() / (float)logo.getHeight();
             if (logo.isValid())
@@ -2032,7 +2033,7 @@ juce::Image Panel::makeBackground(float sc)
     }
     {   /* a sticker someone put on years ago (the drop: an insider with de_patterning): over the screen's corner, a hair
            crooked, and where it ran onto the screen's frame it was cut away with a blade along the frame's edge */
-        const auto st = juce::ImageCache::getFromMemory(BinaryData::drop_sticker_png, BinaryData::drop_sticker_pngSize);
+        const auto st = swtd::soft(juce::ImageCache::getFromMemory(BinaryData::drop_sticker_png, BinaryData::drop_sticker_pngSize));
         if (st.isValid()) {
             const float h = 134.0f, sc = h / (float)st.getHeight();
             const juce::Point<float> c(634.0f, 116.0f);
@@ -2118,7 +2119,7 @@ juce::Image Panel::makeBackground(float sc)
         }
     }
     {   /* the maker's logo, above the encoders */
-        const auto tag = juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
+        const auto tag = swtd::soft(juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize));
         if (tag.isValid()) {
             const auto r = juce::Rectangle<float>(130.0f, 130.0f * (float)tag.getHeight() / (float)tag.getWidth()).withCentre({1186.0f, 62.0f});
             g.setOpacity(0.92f);
